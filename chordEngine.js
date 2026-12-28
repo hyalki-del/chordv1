@@ -67,7 +67,6 @@ export const QUALITIES = [
 ];
 
 // Book-verified voicings (Hal Leonard Picture Chord Encyclopedia, ISBN 0-7935-8491-4).
-// Seeded only where clearly verified in the attached PDF; extend incrementally per key/quality.
 export const BOOK_VOICINGS = {
   "C:": [
     {
@@ -95,19 +94,19 @@ export const BOOK_VOICINGS = {
       pageRef: "p. 1"
     },
     {
-      frets: [8, 10, -1, -1, -1, -1],
-      fingers: [1, 3, 0, 0, 0, 0],
-      barre: null,
-      baseFret: 8,
-      archetype: "Broken-Set",
-      pageRef: "p. 1"
-    },
-    {
       frets: [-1, -1, 10, 12, 13, 12],
       fingers: [0, 0, 1, 2, 4, 3],
       barre: null,
       baseFret: 10,
       archetype: "Adjacent-Set",
+      pageRef: "p. 1"
+    },
+    {
+      frets: [8, -1, 10, 12, -1, -1],
+      fingers: [1, 0, 2, 3, 0, 0],
+      barre: null,
+      baseFret: 8,
+      archetype: "Broken-Set",
       pageRef: "p. 1"
     }
   ],
@@ -216,14 +215,22 @@ export class ChordEngine {
   getBookVoicings(root, q) {
     if (!this.isStandardTuning) return [];
     const quality = this.getQuality(q);
-    const entries = BOOK_VOICINGS[`${root}:${quality.q}`] || [];
+    const rawEntries = BOOK_VOICINGS[`${root}:${quality.q}`];
+    const entries = Array.isArray(rawEntries) ? rawEntries : [];
     const spec = this.spellChord(root, q);
     const requiredRel = this.getRequiredIntervals(spec.quality);
 
     return entries.map((entry, idx) => {
+      const frets = Array.isArray(entry.frets) && entry.frets.length === 6
+        ? [...entry.frets]
+        : [-1, -1, -1, -1, -1, -1];
+      const fingers = Array.isArray(entry.fingers) && entry.fingers.length === 6
+        ? [...entry.fingers]
+        : frets.map(f => (f > 0 ? 1 : 0));
+
       const sounding = [];
       for (let s = 0; s < 6; s++) {
-        const f = entry.frets[s];
+        const f = frets[s];
         if (f >= 0) {
           const pc = (this.tuningPc[s] + f) % 12;
           const rel = (pc - spec.rootPc + 12) % 12;
@@ -242,8 +249,8 @@ export class ChordEngine {
         id: `book-${root}-${quality.q || "maj"}-${idx}`,
         source: "book",
         pageRef: entry.pageRef || "Book",
-        frets: [...entry.frets],
-        fingers: [...entry.fingers],
+        frets,
+        fingers,
         barre: entry.barre ? { ...entry.barre } : null,
         baseFret: entry.baseFret ?? (minFret <= 2 ? 1 : minFret),
         minFret,
@@ -252,7 +259,7 @@ export class ChordEngine {
         archetype: entry.archetype || "Book",
         score: 1000 - idx,
         missingRequired,
-        notes: entry.frets.map((f, s) =>
+        notes: frets.map((f, s) =>
           f < 0 ? "X" : spec.pcNames[(this.tuningPc[s] + f) % 12]
         )
       };
