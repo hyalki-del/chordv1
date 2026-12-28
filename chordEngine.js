@@ -379,7 +379,107 @@ export class ChordEngine {
 }
 ```[cite: 1, 5]
 
-### Quick Verify
+### Updated Notebook Functions in `index.html`
 
-* Run `node --check chordEngine.js` before committing/deploying.
-* If `chordEngine_2.js` still throws in the exact same browser/deploy setup, the issue is outside the JS file (stale deploy/cache, GitHub Pages build/upload step, or an editor/save quirk).
+```js
+    function renderNotebookModal() {
+      const listEl = document.getElementById("notebook-list");
+      if (!notebook.length) {
+        listEl.innerHTML = `<div class="notebook-empty">No chords saved yet. Select a chord frame and click the circled + button.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = "";
+      notebook.forEach((entry, idx) => {
+        const card = document.createElement("div");
+        card.className = "notebook-item";
+        const pseudoVoicing = {
+          baseFret: entry.baseFret || 1,
+          frets: entry.frets,
+          fingers: entry.fingers || [],
+          barre: entry.barre || null
+        };
+        card.innerHTML = `
+          <div class="notebook-item-head">
+            <span>${idx + 1}. ${entry.symbol}</span>
+            <span style="color:var(--muted);font-size:11px;">${entry.category || ""}</span>
+          </div>
+          <svg viewBox="0 0 230 225">${buildBoxSvgMarkup(pseudoVoicing, { isActive: false })}</svg>
+          <div class="notebook-item-actions">
+            <button type="button" data-action="remove" data-idx="${idx}">Remove</button>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    function openPrintableNotebook() {
+      if (!notebook.length) return;
+      const win = window.open("", "_blank", "noreferrer,width=900,height=700");
+      if (!win) {
+        alert("Pop-up blocked. Allow pop-ups for this site to open the print window.");
+        return;
+      }
+
+      const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+      const bodyHtml = notebookPrintFormat === "text"
+        ? `<pre style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.45;white-space:pre-wrap;">${esc(notebook.map(voicingToPlainTextTab).join("\n\n"))}</pre>`
+        : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;">${
+            notebook.map((entry, i) => {
+              const v = { baseFret: entry.baseFret || 1, frets: entry.frets, fingers: entry.fingers || [], barre: entry.barre || null };
+              const svg = buildBoxSvgMarkup(v, { isActive: false })
+                .replaceAll("var(--nut-color)", "#111")
+                .replaceAll("var(--fret-line)", "#444")
+                .replaceAll("var(--border)", "#888")
+                .replaceAll("var(--muted)", "#555")
+                .replaceAll("var(--root)", "#d9480f")
+                .replaceAll("var(--third)", "#2b8a3e")
+                .replaceAll("var(--fifth)", "#1971c2")
+                .replaceAll("var(--ext)", "#e67700");
+              return `
+                <div style="border:1px solid #ccc;border-radius:10px;padding:10px;break-inside:avoid;">
+                  <div style="font-weight:700;margin-bottom:6px;">${i + 1}. ${esc(entry.symbol)}</div>
+                  <svg viewBox="0 0 230 225" style="width:100%;height:auto;display:block;">${svg}</svg>
+                  <div style="font-size:12px;color:#444;margin-top:4px;">${esc(entry.frets.map(f => (f < 0 ? "x" : f)).join("-"))}</div>
+                </div>`;
+            }).join("")
+          }</div>`;
+
+      win.document.open();
+      win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Chord Notebook — Print</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; color: #111; }
+    h1 { font-size: 20px; margin: 0 0 16px; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="no-print" style="margin-bottom:16px;">
+    <button onclick="window.print()">Print / Save PDF</button>
+  </div>
+  <h1>Chord Notebook (${notebook.length})</h1>
+  ${bodyHtml}
+</body>
+</html>`);
+      win.document.close();
+      win.focus();
+    }
+
+    document.getElementById("notebook-list").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const idx = Number(btn.dataset.idx);
+      const entry = notebook[idx];
+      if (!entry) return;
+      if (btn.dataset.action === "remove") {
+        notebook.splice(idx, 1);
+        saveNotebook();
+        renderNotebookModal();
+      }
+    });
+```[cite: 2]
