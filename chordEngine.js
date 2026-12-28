@@ -343,7 +343,10 @@ export class ChordEngine {
 
   resolveVoicings(root, q, options = {}) {
     const count = options.count ?? 5;
-    const book = this.getBookVoicings(root, q);
+    const book = typeof this.getBookVoicings === "function"
+      ? this.getBookVoicings(root, q)
+      : [];
+
     if (book.length >= count) {
       return { voicings: book.slice(0, count), isBookComplete: true, bookCount: book.length };
     }
