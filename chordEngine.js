@@ -66,6 +66,47 @@ export const QUALITIES = [
   { q: "dim7",     cat: "Aug & Dim", name: "Diminished 7th",          intervals: [0, 3, 6, 9],           labels: { 0: "R", 3: "b3", 6: "b5", 9: "bb7" } }
 ];
 
+// Transposable classic shapes (string 6 -> 1). anchorString is the root string in the template.
+const SEED_SHAPES = {
+  "": [
+    { anchorString: 0, frets: [0, 2, 2, 1, 0, 0] },      // E-shape
+    { anchorString: 1, frets: [-1, 0, 2, 2, 2, 0] }      // A-shape
+  ],
+  "maj7": [
+    { anchorString: 1, frets: [-1, 3, 2, 0, 0, 0] },      // A-shape (Fmaj7 -> [-1, 8, 7, 5, 5, 5])
+    { anchorString: 0, frets: [1, -1, 2, 2, 1, -1] }      // E-shape root-6 maj7
+  ],
+  "m": [
+    { anchorString: 0, frets: [0, 2, 2, 0, 0, 0] },      // Em-shape
+    { anchorString: 1, frets: [-1, 0, 2, 2, 1, 0] }      // Am-shape
+  ],
+  "m7": [
+    { anchorString: 0, frets: [0, 2, 0, 0, 0, 0] },      // Em7-shape
+    { anchorString: 1, frets: [-1, 0, 2, 0, 1, 0] }      // Am7-shape
+  ],
+  "7": [
+    { anchorString: 0, frets: [0, 2, 0, 1, 0, 0] },      // E7-shape
+    { anchorString: 1, frets: [-1, 0, 2, 0, 2, 0] }      // A7-shape
+  ],
+  "m7b5": [
+    { anchorString: 1, frets: [-1, 0, 1, 0, 1, -1] },    // Half-dim A-root
+    { anchorString: 0, frets: [0, 1, 0, 0, -1, -1] }     // Half-dim E-root
+  ],
+  "dim7": [
+    { anchorString: 1, frets: [-1, 0, 1, 2, 1, -1] }
+  ],
+  "9": [
+    { anchorString: 1, frets: [-1, 3, 2, 3, 3, -1] }
+  ],
+  "m9": [
+    { anchorString: 1, frets: [-1, 3, 1, 3, 3, -1] }
+  ],
+  "6": [
+    { anchorString: 0, frets: [0, 2, 2, 1, 2, 0] },
+    { anchorString: 1, frets: [-1, 0, 2, 2, 2, 2] }
+  ]
+};
+
 export class ChordEngine {
   constructor(tuningMidi = STANDARD_TUNING_MIDI) {
     if (!Array.isArray(tuningMidi) || tuningMidi.length !== 6) {
@@ -108,6 +149,35 @@ export class ChordEngine {
     return req;
   }
 
+  buildSeedCandidates(spec, requiredRel, maxFret, allowInversion) {
+    const shapes = SEED_SHAPES[spec.quality.q] || [];
+    const seeded = [];
+
+    for (const shape of shapes) {
+      const s = shape.anchorString;
+      const baseFret = shape.frets[s];
+      if (baseFret < 0) continue;
+
+      const basePc = (this.tuningPc[s] + baseFret) % 12;
+      const semitoneShift = (spec.rootPc - basePc + 12) % 12;
+
+      for (const octaveShift of [0, 12]) {
+        const shift = semitoneShift + octaveShift;
+        if (shift === 0 && baseFret === 0 && spec.rootPc !== basePc) continue;
+
+        const transposed = shape.frets.map(f => (f < 0 ? -1 : f + shift));
+        if (transposed.some(f => f > maxFret)) continue;
+
+        const scored = this.scoreVoicing(transposed, spec, requiredRel, allowInversion);
+        if (scored) {
+          seeded.push({ ...scored, score: scored.score + 6 });
+        }
+      }
+    }
+
+    return seeded;
+  }
+
   generateVoicings(root, q, { maxFret = 15, count = 5, allowInversion = false } = {}) {
     const spec = this.spellChord(root, q);
     const requiredRel = this.getRequiredIntervals(spec.quality);
@@ -119,13 +189,12 @@ export class ChordEngine {
       [10, maxFret]
     ];
 
-    const candidates = [];
+    const candidates = this.buildSeedCandidates(spec, requiredRel, maxFret, allowInversion);
     for (const [winStart, winEnd] of windows) {
       const best = this.searchWindow(spec, requiredRel, winStart, winEnd, maxFret, allowInversion);
       if (best) candidates.push(best);
     }
 
-    // Relaxed fallback pass so all 528 root/quality combos always return voicings
     if (candidates.length < count) {
       for (const [winStart, winEnd] of windows) {
         const relaxed = this.searchWindow(spec, requiredRel, winStart, winEnd, maxFret, true);
