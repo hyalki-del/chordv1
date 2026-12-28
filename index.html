@@ -3,517 +3,518 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Chord Notebook Feature</title>
-  <style>
-    :root {
-      --bg: #0f1218;
-      --panel: #171c26;
-      --card: #1d2432;
-      --border: #2c364b;
-      --text: #e8eef8;
-      --muted: #9aa7bd;
-      --accent: #4f8cff;
-      --accent-2: #22c55e;
-      --danger: #ef4444;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-    }
-
-    /* Top Menu */
-    .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 20px;
-      background: rgba(15, 18, 24, 0.9);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
-    }
-    .brand { font-weight: 700; letter-spacing: 0.3px; }
-    .nav-actions { display: flex; gap: 10px; align-items: center; }
-
-    .notebook-btn {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 14px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--panel);
-      color: var(--text);
-      cursor: pointer;
-      font-weight: 600;
-    }
-    .notebook-btn:hover { border-color: var(--accent); }
-    .notebook-badge {
-      min-width: 20px;
-      height: 20px;
-      padding: 0 6px;
-      border-radius: 999px;
-      background: var(--accent);
-      color: #fff;
-      font-size: 12px;
-      font-weight: 700;
-      display: inline-grid;
-      place-items: center;
-    }
-    .notebook-badge[data-count="0"] {
-      background: #374151;
-      color: var(--muted);
-    }
-
-    /* Chord Grid */
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 16px;
-      padding: 20px;
-      max-width: 1120px;
-      margin: 0 auto;
-    }
-    .chord-card {
-      position: relative;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-    }
-    .chord-header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-    .chord-title { font-size: 18px; font-weight: 700; }
-    .chord-sub { font-size: 12px; color: var(--muted); }
-
-    /* Circled + Button & Hover Tooltip */
-    .add-notebook-btn {
-      position: relative;
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      border: 1.5px solid var(--accent);
-      background: rgba(79, 140, 255, 0.12);
-      color: var(--text);
-      font-size: 19px;
-      line-height: 1;
-      cursor: pointer;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-      transition: transform 0.12s ease, background 0.12s ease;
-    }
-    .add-notebook-btn:hover {
-      background: var(--accent);
-      color: #fff;
-      transform: scale(1.06);
-    }
-    .add-notebook-btn.is-added {
-      border-color: var(--accent-2);
-      background: rgba(34, 197, 94, 0.18);
-      color: #86efac;
-    }
-    .add-notebook-btn::after {
-      content: attr(data-tooltip);
-      position: absolute;
-      bottom: calc(100% + 8px);
-      right: 0;
-      white-space: nowrap;
-      padding: 5px 8px;
-      border-radius: 6px;
-      background: #090b0f;
-      border: 1px solid var(--border);
-      color: var(--text);
-      font-size: 11px;
-      font-weight: 500;
-      opacity: 0;
-      pointer-events: none;
-      transform: translateY(4px);
-      transition: opacity 0.12s ease, transform 0.12s ease;
-    }
-    .add-notebook-btn:hover::after,
-    .add-notebook-btn:focus-visible::after {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    /* Modal Backdrop & Popup */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 50;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      background: rgba(0, 0, 0, 0.65);
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal {
-      width: min(920px, 100%);
-      max-height: 86vh;
-      display: flex;
-      flex-direction: column;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      overflow: hidden;
-    }
-    .modal-head, .modal-foot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--border);
-    }
-    .modal-foot { border-bottom: 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
-    .modal-body {
-      padding: 16px 18px;
-      overflow: auto;
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-      gap: 12px;
-    }
-    .nb-item {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .nb-item-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      font-weight: 700;
-      font-size: 14px;
-    }
-    .btn {
-      padding: 8px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--text);
-      cursor: pointer;
-      font-size: 13px;
-      font-weight: 600;
-    }
-    .btn:hover { border-color: var(--accent); }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .btn.danger { border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
-    .icon-btn {
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      border-radius: 6px;
-      padding: 2px 7px;
-      cursor: pointer;
-      font-size: 12px;
-    }
-    .icon-btn:hover { color: var(--text); border-color: var(--text); }
-    .empty-state {
-      grid-column: 1 / -1;
-      text-align: center;
-      color: var(--muted);
-      padding: 36px 12px;
-    }
-    svg.chord-svg { width: 100%; height: auto; display: block; }
-  </style>
+  <title>Chord Atlas — chordv1</title>
+  <link rel="stylesheet" href="./style.css" />
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand">Chord Library</div>
-    <nav class="nav-actions">
-      <button id="openNotebookBtn" class="notebook-btn" type="button" aria-haspopup="dialog">
-        <span>📓 Notebook</span>
-        <span id="notebookCount" class="notebook-badge" data-count="0">0</span>
-      </button>
-    </nav>
-  </header>
-
-  <main id="chordGrid" class="grid"></main>
-
-  <!-- Notebook Popup -->
-  <div id="notebookModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="nbTitle">
-    <div class="modal">
-      <div class="modal-head">
-        <h2 id="nbTitle" style="margin:0;font-size:18px;">My Chord Notebook</h2>
-        <button id="closeNotebookBtn" class="btn" type="button">Close</button>
+<body data-theme="dark">
+  <main>
+    <div class="header-row">
+      <div>
+        <h2 id="chord-title" style="margin:0; letter-spacing:-0.02em;">C · C Major</h2>
+        <div id="chord-formula" class="subtitle">0-4-7 · C E G</div>
+        <div id="scale-row" class="scale-row"></div>
       </div>
-      <div id="notebookList" class="modal-body"></div>
-      <div class="modal-foot">
-        <button id="clearNotebookBtn" class="btn danger" type="button">Clear All</button>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="printDiagramsBtn" class="btn primary" type="button">Print Diagrams (New Window)</button>
-          <button id="printTextBtn" class="btn" type="button">Print Plain Text Tabs (New Window)</button>
+      <div class="controls">
+        <select id="overlay" aria-label="Label overlay">
+          <option value="notes">Notes</option>
+          <option value="intervals">Intervals</option>
+          <option value="fingers">Fingers</option>
+        </select>
+        <button id="toggle-all-tones" type="button">All Tones</button>
+        <button id="strum-btn" type="button">Strum</button>
+        <button id="open-settings" type="button" aria-haspopup="dialog">Settings</button>
+        <button id="toggle-menu" type="button" aria-expanded="true">Hide Menu</button>
+      </div>
+    </div>
+
+    <section id="voicing-strip" class="voicing-strip" aria-label="Chord frames"></section>
+
+    <section class="card">
+      <div class="card-head">
+        <span>Full Fretboard (E2–E4)</span>
+        <span>Root · 3rd · 5th · Ext</span>
+      </div>
+      <svg id="fretboard" viewBox="0 0 980 235"></svg>
+    </section>
+  </main>
+
+  <aside id="right-menu" aria-label="Chord selector menu">
+    <h1>Chord Atlas</h1>
+    <input id="search" type="search" placeholder="Filter qualities (e.g. m7b5, 9, dim)..." />
+    <div id="roots" class="roots"></div>
+    <div id="categories"></div>
+  </aside>
+
+  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="settings-title">Settings</h3>
+        <button id="close-settings" class="close-btn" type="button">Done</button>
+      </div>
+
+      <div class="settings-group">
+        <span class="settings-label">Active Strings</span>
+        <div id="strum-strings-seg" class="seg-control">
+          <button type="button" data-strings="0">Any</button>
+          <button type="button" data-strings="6">6-String</button>
+          <button type="button" data-strings="5">5-String</button>
+          <button type="button" data-strings="4">4-String</button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <span class="settings-label">Strum Speed</span>
+        <div id="strum-speed-seg" class="seg-control">
+          <button type="button" data-speed="slow">Slow</button>
+          <button type="button" data-speed="medium">Medium</button>
+          <button type="button" data-speed="fast">Fast</button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <span class="settings-label">Appearance</span>
+        <div id="theme-seg" class="seg-control">
+          <button type="button" data-theme="light">Light</button>
+          <button type="button" data-theme="dark">Dark</button>
+          <button type="button" data-theme="fancy">Fancy</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script>
-    // Example chord versions (strings low E -> high e; -1 = muted, 0 = open)
-    const CHORD_VERSIONS = [
-      { id: "c-maj-open", name: "C", subtitle: "Open voicing", baseFret: 1, frets: [-1, 3, 2, 0, 1, 0], fingers: [0, 3, 2, 0, 1, 0] },
-      { id: "c-maj-barre", name: "C", subtitle: "A-shape barre (3fr)", baseFret: 3, frets: [-1, 3, 5, 5, 5, 3], fingers: [0, 1, 2, 3, 4, 1] },
-      { id: "c-sharp-m9-9fr", name: "C#m9", subtitle: "9fr voicing", baseFret: 9, frets: [9, -1, 11, 9, 9, -1], fingers: [1, 0, 4, 2, 3, 0] },
-      { id: "c-sharp-7-6fr", name: "C#7", subtitle: "6fr voicing", baseFret: 6, frets: [9, -1, 9, 8, 6, -1], fingers: [3, 0, 4, 2, 1, 0] },
-      { id: "am-open", name: "Am", subtitle: "Open voicing", baseFret: 1, frets: [-1, 0, 2, 2, 1, 0], fingers: [0, 0, 2, 3, 1, 0] },
-      { id: "g-open", name: "G", subtitle: "Open voicing", baseFret: 1, frets: [3, 2, 0, 0, 0, 3], fingers: [2, 1, 0, 0, 0, 3] }
-    ];
+  <script type="module">
+    import { ChordEngine, ROOTS, QUALITIES } from "./chordEngine.js";
 
-    const STORAGE_KEY = "chord_notebook_v1";
-    let notebook = loadNotebook();
+    const STORAGE_KEY = "chordv1_settings_v1";
+    const STRUM_DELAY_MS = { slow: 110, medium: 55, fast: 24 };
 
-    function loadNotebook() {
+    const engine = new ChordEngine();
+    const ROOT_PC = {
+      C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4,
+      F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9,
+      "A#": 10, Bb: 10, B: 11
+    };
+    const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+    const OPEN_MIDI = engine.tuningMidi;
+
+    const INTERVAL_NAMES = {
+      0: "root", 1: "minor 2nd", 2: "major 2nd", 3: "minor 3rd", 4: "major 3rd",
+      5: "perfect 4th", 6: "diminished 5th", 7: "perfect 5th", 8: "augmented 5th",
+      9: "major 6th", 10: "minor 7th", 11: "major 7th"
+    };
+
+    const SCALE_PROFILES = {
+      "": { name: "Major", intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "maj7": { name: "Major", intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "maj9": { name: "Major", intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "maj13": { name: "Major", intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "maj7#11": { name: "Lydian", intervals: [0, 2, 4, 6, 7, 9, 11] },
+      "m": { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m6": { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m7": { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m7b5": { name: "Locrian", intervals: [0, 1, 3, 5, 6, 8, 10] },
+      "m(maj7)": { name: "Melodic Minor", intervals: [0, 2, 3, 5, 7, 9, 11] },
+      "7": { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "9": { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "13": { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "dim": { name: "Whole-Half Dim", intervals: [0, 2, 3, 5, 6, 8, 9, 11] },
+      "dim7": { name: "Whole-Half Dim", intervals: [0, 2, 3, 5, 6, 8, 9, 11] }
+    };
+
+    const CATEGORIES = QUALITIES.reduce((acc, item) => {
+      (acc[item.cat] ??= []).push(item);
+      return acc;
+    }, {});
+
+    function loadSavedSettings() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
       } catch {
-        return [];
+        return {};
       }
     }
 
-    function saveNotebook() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(notebook));
-      updateBadge();
-      syncCardButtons();
+    const saved = loadSavedSettings();
+    const state = {
+      root: "C",
+      qualityObj: QUALITIES[0],
+      voicingIdx: 0,
+      overlay: "notes",
+      showAllTones: false,
+      filter: "",
+      menuCollapsed: false,
+      strumStrings: Number(saved.strumStrings) || 0,
+      strumSpeed: ["slow", "medium", "fast"].includes(saved.strumSpeed) ? saved.strumSpeed : "medium",
+      theme: ["light", "dark", "fancy"].includes(saved.theme) ? saved.theme : "dark"
+    };
+
+    let audioCtx;
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          strumStrings: state.strumStrings,
+          strumSpeed: state.strumSpeed,
+          theme: state.theme
+        }));
+      } catch {}
     }
 
-    function updateBadge() {
-      const badge = document.getElementById("notebookCount");
-      badge.textContent = String(notebook.length);
-      badge.dataset.count = String(notebook.length);
+    function applyTheme() {
+      document.body.dataset.theme = state.theme;
+      document.querySelectorAll("#theme-seg button").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.theme === state.theme);
+      });
+      document.querySelectorAll("#strum-speed-seg button").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.speed === state.strumSpeed);
+      });
+      document.querySelectorAll("#strum-strings-seg button").forEach(btn => {
+        btn.classList.toggle("active", Number(btn.dataset.strings) === state.strumStrings);
+      });
     }
 
-    function renderChordSVG(chord) {
-      const cols = 6, rows = 4;
-      const padX = 26, padY = 26, gapX = 26, gapY = 24;
-      const w = padX * 2 + gapX * (cols - 1);
-      const h = padY * 2 + gapY * (rows - 1);
+    function scopeVoicingToStrings(voicing, stringCount) {
+      if (!stringCount || stringCount >= 6) return voicing;
 
-      let lines = "";
-      for (let r = 0; r <= rows; r++) {
-        const y = padY + r * gapY;
-        const sw = (r === 0 && chord.baseFret === 1) ? 3 : 1.2;
-        lines += `<line x1="${padX}" y1="${y}" x2="${padX + gapX * (cols - 1)}" y2="${y}" stroke="#64748b" stroke-width="${sw}"/>`;
+      const hiddenCount = 6 - stringCount;
+      const scopedFrets = voicing.frets.map((f, s) => (s < hiddenCount ? -1 : f));
+      const scopedFingers = voicing.fingers.map((fg, s) => (s < hiddenCount ? 0 : fg));
+      const scopedNotes = voicing.notes.map((n, s) => (s < hiddenCount ? "X" : n));
+      const scopedBarre =
+        voicing.barre && voicing.barre.toString >= hiddenCount
+          ? {
+              ...voicing.barre,
+              fromString: Math.max(voicing.barre.fromString, hiddenCount)
+            }
+          : null;
+
+      return {
+        ...voicing,
+        frets: scopedFrets,
+        fingers: scopedFingers,
+        notes: scopedNotes,
+        barre: scopedBarre
+      };
+    }
+
+    function getVoicings() {
+      const raw = engine.generateVoicings(state.root, state.qualityObj.q, {
+        count: 5,
+        stringCount: state.strumStrings
+      });
+      return raw.map(v => scopeVoicingToStrings(v, state.strumStrings));
+    }
+
+    function toneColor(pc, rootPc) {
+      const rel = (pc - rootPc + 12) % 12;
+      if (rel === 0) return "var(--root)";
+      if (rel === 4 || rel === 3) return "var(--third)";
+      if (rel === 7 || rel === 6 || rel === 8) return "var(--fifth)";
+      return "var(--ext)";
+    }
+
+    function renderScaleRow(spec) {
+      const row = document.getElementById("scale-row");
+      const profile = SCALE_PROFILES[spec.quality.q] || SCALE_PROFILES[""];
+      const scaleRelSet = new Set(profile.intervals);
+
+      const scaleNotesHtml = profile.intervals.map(iv => {
+        const pc = (spec.rootPc + iv) % 12;
+        const noteName = spec.pcNames[pc];
+        const inChord = spec.targetPcs.has(pc);
+        const bg = inChord ? `background:${toneColor(pc, spec.rootPc)};` : "";
+        return `<span class="scale-note${inChord ? " in-chord" : ""}" style="${bg}">${noteName}</span>`;
+      }).join("");
+
+      const addedHtml = spec.quality.intervals
+        .filter(iv => !scaleRelSet.has(iv))
+        .map(iv => {
+          const pc = (spec.rootPc + iv) % 12;
+          const noteName = spec.pcNames[pc];
+          const desc = INTERVAL_NAMES[iv] || spec.quality.labels[iv] || `${iv}st`;
+          return `<span class="added-pill">+ ${desc} [${noteName}] added</span>`;
+        }).join("");
+
+      row.innerHTML = `<span class="scale-label">${spec.root} ${profile.name}:</span>${scaleNotesHtml}${addedHtml}`;
+    }
+
+    function buildBoxSvgMarkup(voicing, { isActive = false } = {}) {
+      const hiddenCount = state.strumStrings && state.strumStrings < 6 ? 6 - state.strumStrings : 0;
+      const baseFret = voicing.baseFret;
+      const padX = 28, padY = 34, cols = 5, rows = 5, gapX = 34, gapY = 33;
+      let out = `<line x1="${padX}" y1="${padY}" x2="${padX + cols * gapX}" y2="${padY}" stroke="${baseFret === 1 ? "var(--nut-color)" : "var(--fret-line)"}" stroke-width="${baseFret === 1 ? 5 : 2}" />`;
+      for (let r = 1; r <= rows; r++) {
+        out += `<line x1="${padX}" y1="${padY + r * gapY}" x2="${padX + cols * gapX}" y2="${padY + r * gapY}" stroke="var(--border)" stroke-width="1.5" />`;
       }
-      for (let c = 0; c < cols; c++) {
-        const x = padX + c * gapX;
-        lines += `<line x1="${x}" y1="${padY}" x2="${x}" y2="${padY + gapY * (rows - 1)}" stroke="#64748b" stroke-width="1.2"/>`;
+      for (let c = 0; c <= cols; c++) {
+        const strOpacity = c < hiddenCount ? 0.25 : 1;
+        out += `<line x1="${padX + c * gapX}" y1="${padY}" x2="${padX + c * gapX}" y2="${padY + rows * gapY}" stroke="var(--fret-line)" stroke-width="1.5" opacity="${strOpacity}" />`;
       }
 
-      let markers = "";
-      chord.frets.forEach((fret, idx) => {
-        const x = padX + idx * gapX;
-        if (fret === -1) {
-          markers += `<text x="${x}" y="${padY - 9}" text-anchor="middle" fill="#94a3b8" font-size="12">X</text>`;
-        } else if (fret === 0) {
-          markers += `<circle cx="${x}" cy="${padY - 12}" r="4.5" fill="none" stroke="#94a3b8" stroke-width="1.5"/>`;
+      if (voicing.barre) {
+        const row = voicing.barre.fret - baseFret + 1;
+        if (row >= 1 && row <= rows) {
+          const x1 = padX + voicing.barre.fromString * gapX - 11;
+          const x2 = padX + voicing.barre.toString * gapX + 11;
+          const cy = padY + (row - 0.5) * gapY;
+          out += `<rect x="${x1}" y="${cy - 11}" width="${x2 - x1}" height="22" rx="11" fill="rgba(255,214,10,0.22)" stroke="var(--ext)" stroke-width="1.5" />`;
+        }
+      }
+
+      voicing.frets.forEach((f, s) => {
+        const x = padX + s * gapX;
+        const dimmed = s < hiddenCount;
+        if (f < 0) {
+          out += `<text x="${x}" y="20" text-anchor="middle" fill="var(--muted)" font-size="13" opacity="${dimmed ? 0.35 : 1}">X</text>`;
+        } else if (f === 0) {
+          out += `<circle cx="${x}" cy="16" r="5" fill="none" stroke="var(--nut-color)" stroke-width="1.8" opacity="${dimmed ? 0.35 : 1}" />`;
         } else {
-          const rel = fret - chord.baseFret + 1;
-          const y = padY + (rel - 0.5) * gapY;
-          const finger = chord.fingers?.[idx] || "";
-          markers += `<circle cx="${x}" cy="${y}" r="8" fill="#4f8cff"/>`;
-          if (finger) {
-            markers += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${finger}</text>`;
+          const row = f - baseFret + 1;
+          if (row >= 1 && row <= rows) {
+            const pc = (engine.tuningPc[s] + f) % 12;
+            const fill = toneColor(pc, ROOT_PC[state.root]);
+            const cy = padY + (row - 0.5) * gapY;
+            const label = !isActive
+              ? (voicing.fingers[s] || f)
+              : state.overlay === "fingers"
+                ? (voicing.fingers[s] || "")
+                : state.overlay === "intervals"
+                  ? (state.qualityObj.labels[(pc - ROOT_PC[state.root] + 12) % 12] || PC_NAMES[pc])
+                  : PC_NAMES[pc];
+            out += `<circle cx="${x}" cy="${cy}" r="11" fill="${fill}" opacity="${dimmed ? 0.25 : 1}" />`;
+            out += `<text x="${x}" y="${cy + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="700" opacity="${dimmed ? 0.35 : 1}">${label}</text>`;
           }
         }
       });
-
-      const fretLabel = chord.baseFret > 1
-        ? `<text x="${w - 4}" y="${padY + 12}" text-anchor="end" fill="#94a3b8" font-size="11">${chord.baseFret}fr</text>`
-        : "";
-
-      return `<svg class="chord-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${escapeHtml(chord.name)} diagram">${lines}${markers}${fretLabel}</svg>`;
+      return out;
     }
 
-    function chordToPlainTextTab(chord) {
-      const labels = ["e", "B", "G", "D", "A", "E"]; // high -> low
-      const lowToHigh = chord.frets; // [E, A, D, G, B, e]
-      const rows = labels.map((lbl, i) => {
-        const fret = lowToHigh[5 - i];
-        const token = fret === -1 ? "x" : String(fret);
-        return `${lbl}|--${token.padEnd(2, "-")}--|`;
+    function renderSidebar() {
+      const rootsEl = document.getElementById("roots");
+      rootsEl.innerHTML = "";
+      ROOTS.forEach(r => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = r;
+        if (r === state.root) b.classList.add("active");
+        b.onclick = () => { state.root = r; render(); };
+        rootsEl.appendChild(b);
       });
-      return `${chord.name} (${chord.subtitle})\n` + rows.join("\n");
-    }
 
-    function renderGrid() {
-      const grid = document.getElementById("chordGrid");
-      grid.innerHTML = CHORD_VERSIONS.map(chord => `
-        <article class="chord-card" data-chord-id="${chord.id}">
-          <div class="chord-header">
-            <div>
-              <div class="chord-title">${escapeHtml(chord.name)}</div>
-              <div class="chord-sub">${escapeHtml(chord.subtitle)}</div>
-            </div>
-            <button
-              class="add-notebook-btn"
-              type="button"
-              data-add-id="${chord.id}"
-              data-tooltip="Add to notebook"
-              aria-label="Add ${escapeHtml(chord.name)} (${escapeHtml(chord.subtitle)}) to notebook"
-            >+</button>
-          </div>
-          ${renderChordSVG(chord)}
-        </article>
-      `).join("");
-      syncCardButtons();
-    }
-
-    function syncCardButtons() {
-      document.querySelectorAll("[data-add-id]").forEach(btn => {
-        const id = btn.dataset.addId;
-        const count = notebook.filter(item => item.id === id).length;
-        btn.classList.toggle("is-added", count > 0);
-        btn.dataset.tooltip = count > 0 ? `Add to notebook (${count} in)` : "Add to notebook";
+      const catsEl = document.getElementById("categories");
+      catsEl.innerHTML = "";
+      const qFilter = state.filter.trim().toLowerCase();
+      Object.entries(CATEGORIES).forEach(([cat, items]) => {
+        const filtered = items.filter(i =>
+          (state.root + i.q).toLowerCase().includes(qFilter) ||
+          i.name.toLowerCase().includes(qFilter)
+        );
+        if (!filtered.length) return;
+        const wrap = document.createElement("div");
+        wrap.innerHTML = `<div class="cat-title">${cat}</div>`;
+        const pills = document.createElement("div");
+        pills.className = "chord-pills";
+        filtered.forEach(item => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = state.root + item.q;
+          if (item.q === state.qualityObj.q) b.classList.add("active");
+          b.onclick = () => { state.qualityObj = item; state.voicingIdx = 0; render(); };
+          pills.appendChild(b);
+        });
+        wrap.appendChild(pills);
+        catsEl.appendChild(wrap);
       });
     }
 
-    function addToNotebook(chordId) {
-      const chord = CHORD_VERSIONS.find(c => c.id === chordId);
-      if (!chord) return;
-      notebook.push({ ...chord, uid: `${chord.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` });
-      saveNotebook();
-      if (document.getElementById("notebookModal").classList.contains("open")) {
-        renderNotebookModal();
+    function renderVoicingFrames(voicings) {
+      const strip = document.getElementById("voicing-strip");
+      strip.innerHTML = "";
+
+      voicings.forEach((v, idx) => {
+        const isActive = idx === state.voicingIdx;
+        const soundingCount = v.frets.filter(f => f >= 0).length;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `voicing-frame${isActive ? " active" : ""}`;
+        btn.setAttribute("aria-pressed", String(isActive));
+
+        const fretSummary = v.frets.map(f => (f < 0 ? "x" : String(f))).join("-");
+        btn.innerHTML = `
+          <div class="frame-head">
+            <span>${v.category} · ${soundingCount}-str</span>
+            ${isActive ? `<span class="frame-badge">Selected</span>` : `<span>${v.baseFret === 1 ? "Nut" : `${v.baseFret}fr`}</span>`}
+          </div>
+          <svg viewBox="0 0 230 225">${buildBoxSvgMarkup(v, { isActive })}</svg>
+          <div class="frame-meta">
+            <span>${fretSummary}</span>
+            <span>${v.baseFret === 1 ? "Nut" : `${v.baseFret}fr`}</span>
+          </div>
+        `;
+
+        btn.onclick = () => { state.voicingIdx = idx; render(); };
+        strip.appendChild(btn);
+      });
+    }
+
+    function renderFretboard(voicing) {
+      const svg = document.getElementById("fretboard");
+      const hiddenCount = state.strumStrings && state.strumStrings < 6 ? 6 - state.strumStrings : 0;
+      const fretsCount = 15;
+      const startX = 64, endX = 956, topY = 34, bottomY = 214;
+      const fretW = (endX - startX) / fretsCount;
+      const strGap = (bottomY - topY) / 5;
+      const spec = engine.spellChord(state.root, state.qualityObj.q);
+      const rootPc = spec.rootPc;
+
+      let out = `<rect x="${startX}" y="${topY}" width="${endX - startX}" height="${bottomY - topY}" rx="6" fill="var(--fret-bg)" stroke="var(--border)" />`;
+      [3, 5, 7, 9, 12, 15].forEach(fr => {
+        const x = startX + (fr - 0.5) * fretW;
+        out += `<text x="${x}" y="20" text-anchor="middle" fill="var(--muted)" font-size="11">${fr}</text>`;
+        if (fr === 12) {
+          out += `<circle cx="${x}" cy="${topY + strGap * 1.5}" r="5" fill="var(--fret-line)" opacity="0.5" />`;
+          out += `<circle cx="${x}" cy="${topY + strGap * 3.5}" r="5" fill="var(--fret-line)" opacity="0.5" />`;
+        } else {
+          out += `<circle cx="${x}" cy="${(topY + bottomY) / 2}" r="5" fill="var(--fret-line)" opacity="0.5" />`;
+        }
+      });
+      for (let f = 0; f <= fretsCount; f++) {
+        const x = startX + f * fretW;
+        out += `<line x1="${x}" y1="${topY}" x2="${x}" y2="${bottomY}" stroke="${f === 0 ? "var(--nut-color)" : "var(--fret-line)"}" stroke-width="${f === 0 ? 5 : 2}" />`;
+      }
+      for (let s = 0; s < 6; s++) {
+        const visualRow = 5 - s;
+        const y = topY + visualRow * strGap;
+        const dimmed = s < hiddenCount;
+        out += `<line x1="${startX}" y1="${y}" x2="${endX}" y2="${y}" stroke="var(--muted)" stroke-opacity="${dimmed ? 0.22 : 0.7}" stroke-width="${1 + s * 0.35}" />`;
+        const f = voicing.frets[s];
+        if (f < 0) {
+          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="700" opacity="${dimmed ? 0.35 : 1}">X</text>`;
+        } else if (f === 0) {
+          const pc = engine.tuningPc[s];
+          out += `<circle cx="38" cy="${y}" r="11" fill="${toneColor(pc, rootPc)}" opacity="${dimmed ? 0.25 : 1}" />`;
+          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="700">${PC_NAMES[pc]}</text>`;
+        }
+      }
+      for (let s = 0; s < 6; s++) {
+        const visualRow = 5 - s;
+        const y = topY + visualRow * strGap;
+        const dimmed = s < hiddenCount;
+        const activeFret = voicing.frets[s];
+        for (let f = 1; f <= fretsCount; f++) {
+          const pc = (engine.tuningPc[s] + f) % 12;
+          const isSelected = activeFret === f;
+          if (!isSelected && !(state.showAllTones && spec.targetPcs.has(pc))) continue;
+          const x = startX + (f - 0.5) * fretW;
+          const rel = (pc - rootPc + 12) % 12;
+          const fill = toneColor(pc, rootPc);
+          const opacity = dimmed ? 0.14 : (isSelected ? 1 : 0.28);
+          let label = PC_NAMES[pc];
+          if (state.overlay === "intervals") label = state.qualityObj.labels[rel] || PC_NAMES[pc];
+          if (state.overlay === "fingers") label = isSelected && voicing.fingers[s] ? voicing.fingers[s] : PC_NAMES[pc];
+          out += `<circle cx="${x}" cy="${y}" r="12" fill="${fill}" opacity="${opacity}" stroke="${isSelected && !dimmed ? "#fff" : "none"}" stroke-width="1.5" />`;
+          out += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="800" opacity="${dimmed ? 0.35 : (isSelected ? 1 : 0.9)}">${label}</text>`;
+        }
+      }
+      svg.innerHTML = out;
+    }
+
+    function strum(voicing) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx ??= new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const stepSec = (STRUM_DELAY_MS[state.strumSpeed] ?? 55) / 1000;
+      const playableIndices = voicing.frets
+        .map((f, s) => (f >= 0 ? s : -1))
+        .filter(s => s >= 0);
+
+      playableIndices.forEach((s, i) => {
+        const midi = OPEN_MIDI[s] + voicing.frets[s];
+        const freq = 440 * Math.pow(2, (midi - 69) / 12);
+        const t = audioCtx.currentTime + i * stepSec;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.14, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0008, t + 1.1);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 1.15);
+      });
+    }
+
+    function render() {
+      applyTheme();
+      renderSidebar();
+      const voicings = getVoicings();
+      if (state.voicingIdx >= voicings.length) state.voicingIdx = 0;
+      const current = voicings[state.voicingIdx] || voicings[0];
+      const spec = engine.spellChord(state.root, state.qualityObj.q);
+      const missingNote = current?.missingRequired?.length ? ` · missing: ${current.missingRequired.join(", ")}` : "";
+
+      document.getElementById("chord-title").textContent = `${spec.symbol} · ${state.root} ${state.qualityObj.name}`;
+      document.getElementById("chord-formula").textContent = `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}`;
+      renderScaleRow(spec);
+
+      if (current) {
+        renderVoicingFrames(voicings);
+        renderFretboard(current);
       }
     }
 
-    function removeFromNotebook(uid) {
-      notebook = notebook.filter(item => item.uid !== uid);
-      saveNotebook();
-      renderNotebookModal();
-    }
+    const modal = document.getElementById("settings-modal");
+    document.getElementById("open-settings").addEventListener("click", () => modal.classList.add("open"));
+    document.getElementById("close-settings").addEventListener("click", () => modal.classList.remove("open"));
+    modal.addEventListener("click", e => { if (e.target === modal) modal.classList.remove("open"); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") modal.classList.remove("open"); });
 
-    function moveItem(uid, delta) {
-      const idx = notebook.findIndex(item => item.uid === uid);
-      const target = idx + delta;
-      if (idx < 0 || target < 0 || target >= notebook.length) return;
-      const [item] = notebook.splice(idx, 1);
-      notebook.splice(target, 0, item);
-      saveNotebook();
-      renderNotebookModal();
-    }
-
-    function renderNotebookModal() {
-      const list = document.getElementById("notebookList");
-      if (!notebook.length) {
-        list.innerHTML = `<div class="empty-state">Your notebook is empty. Click the <strong>+</strong> button on any chord frame to add it.</div>`;
-        return;
-      }
-      list.innerHTML = notebook.map((item, i) => `
-        <div class="nb-item">
-          <div class="nb-item-top">
-            <span>${escapeHtml(item.name)}</span>
-            <div style="display:flex;gap:4px;">
-              <button class="icon-btn" type="button" data-move="${item.uid}" data-delta="-1" ${i === 0 ? "disabled" : ""} title="Move up">↑</button>
-              <button class="icon-btn" type="button" data-move="${item.uid}" data-delta="1" ${i === notebook.length - 1 ? "disabled" : ""} title="Move down">↓</button>
-              <button class="icon-btn" type="button" data-remove="${item.uid}" title="Remove">✕</button>
-            </div>
-          </div>
-          <div class="chord-sub">${escapeHtml(item.subtitle)}</div>
-          ${renderChordSVG(item)}
-        </div>
-      `).join("");
-    }
-
-    function openPrintWindow(mode) {
-      if (!notebook.length) return;
-      const win = window.open("", "_blank", "noopener,noreferrer");
-      if (!win) return;
-
-      const bodyContent = mode === "diagrams"
-        ? `<div class="sheet">${notebook.map(item => `
-            <section class="frame">
-              <div class="name">${escapeHtml(item.name)}</div>
-              <div class="sub">${escapeHtml(item.subtitle)}</div>
-              ${renderChordSVG(item)}
-            </section>
-          `).join("")}</div>`
-        : `<pre class="tabs">${escapeHtml(notebook.map(chordToPlainTextTab).join("\n\n"))}</pre>`;
-
-      win.document.write(`<!doctype html>
-        <html lang="en">
-        <head>
-          <meta charset="utf-8" />
-          <title>Chord Notebook — ${mode === "diagrams" ? "Diagrams" : "Plain Text Tabs"}</title>
-          <style>
-            body { font-family: system-ui, sans-serif; margin: 24px; color: #111; }
-            .toolbar { margin-bottom: 18px; display: flex; gap: 10px; }
-            .sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
-            .frame { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; break-inside: avoid; }
-            .name { font-weight: 700; font-size: 16px; text-align: center; }
-            .sub { font-size: 12px; color: #475569; text-align: center; margin-bottom: 6px; }
-            .tabs { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
-            @media print { .toolbar { display: none; } body { margin: 0; } }
-          </style>
-        </head>
-        <body>
-          <div class="toolbar">
-            <button onclick="window.print()">Print / Save PDF</button>
-          </div>
-          ${bodyContent}
-        </body>
-        </html>`);
-      win.document.close();
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
-    }
-
-    // Event wiring
-    document.addEventListener("click", (e) => {
-      const addBtn = e.target.closest("[data-add-id]");
-      if (addBtn) return addToNotebook(addBtn.dataset.addId);
-
-      const rmBtn = e.target.closest("[data-remove]");
-      if (rmBtn) return removeFromNotebook(rmBtn.dataset.remove);
-
-      const moveBtn = e.target.closest("[data-move]");
-      if (moveBtn) return moveItem(moveBtn.dataset.move, Number(moveBtn.dataset.delta));
+    document.getElementById("strum-strings-seg").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-strings]");
+      if (!btn) return;
+      state.strumStrings = Number(btn.dataset.strings);
+      state.voicingIdx = 0;
+      saveSettings();
+      render();
     });
 
-    const modal = document.getElementById("notebookModal");
-    document.getElementById("openNotebookBtn").addEventListener("click", () => {
-      renderNotebookModal();
-      modal.classList.add("open");
+    document.getElementById("strum-speed-seg").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-speed]");
+      if (!btn) return;
+      state.strumSpeed = btn.dataset.speed;
+      saveSettings();
+      applyTheme();
     });
-    document.getElementById("closeNotebookBtn").addEventListener("click", () => modal.classList.remove("open"));
-    modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("open"); });
-    document.getElementById("clearNotebookBtn").addEventListener("click", () => {
-      notebook = [];
-      saveNotebook();
-      renderNotebookModal();
-    });
-    document.getElementById("printDiagramsBtn").addEventListener("click", () => openPrintWindow("diagrams"));
-    document.getElementById("printTextBtn").addEventListener("click", () => openPrintWindow("text"));
 
-    // Init
-    renderGrid();
-    updateBadge();
+    document.getElementById("theme-seg").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-theme]");
+      if (!btn) return;
+      state.theme = btn.dataset.theme;
+      saveSettings();
+      applyTheme();
+    });
+
+    document.getElementById("search").addEventListener("input", e => { state.filter = e.target.value; renderSidebar(); });
+    document.getElementById("overlay").addEventListener("change", e => { state.overlay = e.target.value; render(); });
+    document.getElementById("toggle-all-tones").addEventListener("click", e => {
+      state.showAllTones = !state.showAllTones;
+      e.target.classList.toggle("active", state.showAllTones);
+      render();
+    });
+    document.getElementById("strum-btn").addEventListener("click", () => {
+      const voicings = getVoicings();
+      if (voicings[state.voicingIdx]) strum(voicings[state.voicingIdx]);
+    });
+    document.getElementById("toggle-menu").addEventListener("click", e => {
+      state.menuCollapsed = !state.menuCollapsed;
+      document.body.classList.toggle("menu-collapsed", state.menuCollapsed);
+      e.currentTarget.textContent = state.menuCollapsed ? "Show Menu" : "Hide Menu";
+      e.currentTarget.setAttribute("aria-expanded", String(!state.menuCollapsed));
+    });
+
+    render();
   </script>
 </body>
 </html>
