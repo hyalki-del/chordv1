@@ -36,7 +36,7 @@
       display: flex;
       flex-direction: column;
       gap: 18px;
-      max-width: 1220px;
+      max-width: 1260px;
       min-width: 0;
     }
     aside {
@@ -107,43 +107,71 @@
       font-size: 13px;
       color: var(--muted);
     }
-    .tabs { display: flex; gap: 6px; }
     .voicing-strip {
       display: grid;
-      grid-template-columns: minmax(250px, 310px) repeat(auto-fit, minmax(135px, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 14px;
       align-items: stretch;
     }
-    .mini-voicing {
+    .voicing-frame {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 10px;
+      padding: 12px;
       text-align: left;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      opacity: 0.45;
-      transition: opacity 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+      justify-content: space-between;
+      gap: 8px;
+      opacity: 0.48;
+      grid-column: span 1;
+      transition: opacity 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
     }
-    .mini-voicing:hover {
-      opacity: 0.8;
+    .voicing-frame:hover {
+      opacity: 0.85;
       border-color: var(--muted);
       transform: translateY(-1px);
     }
-    .mini-voicing.active {
+    .voicing-frame.active {
       opacity: 1;
+      grid-column: span 2;
+      padding: 16px;
       border-color: var(--accent);
-      box-shadow: 0 0 0 1px var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), 0 12px 28px rgba(0, 0, 0, 0.35);
+      background: linear-gradient(180deg, rgba(88, 166, 255, 0.08), var(--panel) 42%);
     }
-    .mini-head {
+    .frame-head {
       display: flex;
       justify-content: space-between;
+      align-items: center;
+      gap: 6px;
       font-size: 12px;
       color: var(--muted);
       font-weight: 600;
     }
+    .voicing-frame.active .frame-head {
+      font-size: 13px;
+      color: var(--text);
+    }
+    .frame-badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(88, 166, 255, 0.16);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .frame-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
     svg { width: 100%; height: auto; display: block; }
+    @media (max-width: 1050px) {
+      .voicing-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
     @media (max-width: 900px) {
       body, body.menu-collapsed { grid-template-columns: 1fr; }
       aside {
@@ -153,6 +181,10 @@
         border-top: 1px solid var(--border);
       }
       body.menu-collapsed aside { display: none; }
+    }
+    @media (max-width: 620px) {
+      .voicing-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .voicing-frame.active { grid-column: span 2; }
     }
   </style>
 </head>
@@ -164,7 +196,6 @@
         <div id="chord-formula" class="subtitle">0-4-7 · C E G</div>
       </div>
       <div class="controls">
-        <div id="voicing-tabs" class="tabs"></div>
         <select id="overlay" aria-label="Label overlay">
           <option value="notes">Notes</option>
           <option value="intervals">Intervals</option>
@@ -176,16 +207,7 @@
       </div>
     </div>
 
-    <section class="voicing-strip" aria-label="Chord voicings">
-      <div class="card">
-        <div class="card-head">
-          <span id="voicing-type">Open</span>
-          <span id="voicing-base">Nut</span>
-        </div>
-        <svg id="box-diagram" viewBox="0 0 230 225"></svg>
-      </div>
-      <div id="other-voicings" style="display:contents;"></div>
-    </section>
+    <section id="voicing-strip" class="voicing-strip" aria-label="Chord frames"></section>
 
     <section class="card">
       <div class="card-head">
@@ -244,7 +266,7 @@
       return "var(--ext)";
     }
 
-    function buildBoxSvgMarkup(voicing, { compact = false } = {}) {
+    function buildBoxSvgMarkup(voicing, { isActive = false } = {}) {
       const baseFret = voicing.baseFret;
       const padX = 28, padY = 34, cols = 5, rows = 5, gapX = 34, gapY = 33;
       let out = `<line x1="${padX}" y1="${padY}" x2="${padX + cols * gapX}" y2="${padY}" stroke="${baseFret === 1 ? "#e6edf3" : "#484f58"}" stroke-width="${baseFret === 1 ? 5 : 2}" />`;
@@ -277,7 +299,13 @@
             const pc = (engine.tuningPc[s] + f) % 12;
             const fill = toneColor(pc, ROOT_PC[state.root]);
             const cy = padY + (row - 0.5) * gapY;
-            const label = compact ? (voicing.fingers[s] || f) : (state.overlay === "fingers" ? (voicing.fingers[s] || "") : PC_NAMES[pc]);
+            const label = !isActive
+              ? (voicing.fingers[s] || f)
+              : state.overlay === "fingers"
+                ? (voicing.fingers[s] || "")
+                : state.overlay === "intervals"
+                  ? (state.qualityObj.labels[(pc - ROOT_PC[state.root] + 12) % 12] || PC_NAMES[pc])
+                  : PC_NAMES[pc];
             out += `<circle cx="${x}" cy="${cy}" r="11" fill="${fill}" />`;
             out += `<text x="${x}" y="${cy + 4}" text-anchor="middle" fill="#0e1116" font-size="10" font-weight="700">${label}</text>`;
           }
@@ -324,35 +352,36 @@
       });
     }
 
-    function renderBox(voicing) {
-      const svg = document.getElementById("box-diagram");
-      const baseFret = voicing.baseFret;
-      document.getElementById("voicing-type").textContent = voicing.category;
-      document.getElementById("voicing-base").textContent = baseFret === 1 ? "Nut" : `${baseFret}fr`;
-      svg.innerHTML = buildBoxSvgMarkup(voicing, { compact: false });
-    }
+    function renderVoicingFrames(voicings) {
+      const strip = document.getElementById("voicing-strip");
+      strip.innerHTML = "";
 
-    function renderOtherVoicings(voicings) {
-      const container = document.getElementById("other-voicings");
-      container.innerHTML = "";
       voicings.forEach((v, idx) => {
-        if (idx === state.voicingIdx) return;
+        const isActive = idx === state.voicingIdx;
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "mini-voicing";
-        btn.title = `Activate V${idx + 1} (${v.category})`;
+        btn.className = `voicing-frame${isActive ? " active" : ""}`;
+        btn.setAttribute("aria-pressed", String(isActive));
+        btn.title = `Select voicing ${idx + 1} (${v.category})`;
+
+        const fretSummary = v.frets.map(f => (f < 0 ? "x" : String(f))).join("-");
         btn.innerHTML = `
-          <div class="mini-head">
-            <span>V${idx + 1}</span>
+          <div class="frame-head">
+            <span>${v.category}</span>
+            ${isActive ? `<span class="frame-badge">Selected</span>` : `<span>${v.baseFret === 1 ? "Nut" : `${v.baseFret}fr`}</span>`}
+          </div>
+          <svg viewBox="0 0 230 225">${buildBoxSvgMarkup(v, { isActive })}</svg>
+          <div class="frame-meta">
+            <span>${fretSummary}</span>
             <span>${v.baseFret === 1 ? "Nut" : `${v.baseFret}fr`}</span>
           </div>
-          <svg viewBox="0 0 230 225">${buildBoxSvgMarkup(v, { compact: true })}</svg>
         `;
+
         btn.onclick = () => {
           state.voicingIdx = idx;
           render();
         };
-        container.appendChild(btn);
+        strip.appendChild(btn);
       });
     }
 
@@ -452,20 +481,8 @@
       document.getElementById("chord-formula").textContent =
         `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}`;
 
-      const tabs = document.getElementById("voicing-tabs");
-      tabs.innerHTML = "";
-      voicings.forEach((_, idx) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.textContent = `V${idx + 1}`;
-        if (idx === state.voicingIdx) b.classList.add("active");
-        b.onclick = () => { state.voicingIdx = idx; render(); };
-        tabs.appendChild(b);
-      });
-
       if (current) {
-        renderBox(current);
-        renderOtherVoicings(voicings);
+        renderVoicingFrames(voicings);
         renderFretboard(current);
       }
     }
