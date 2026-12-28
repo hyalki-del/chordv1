@@ -88,10 +88,50 @@
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       gap: 12px;
     }
     .subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
+    .scale-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .scale-label {
+      color: var(--text);
+      font-weight: 600;
+      margin-right: 2px;
+    }
+    .scale-note {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .scale-note.in-chord {
+      color: #0e1116;
+      font-weight: 700;
+      border-color: transparent;
+    }
+    .added-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(234, 179, 8, 0.55);
+      background: rgba(234, 179, 8, 0.14);
+      color: #fde047;
+      font-size: 12px;
+      font-weight: 600;
+    }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .card {
       background: var(--panel);
@@ -194,6 +234,7 @@
       <div>
         <h2 id="chord-title" style="margin:0;">C · C Major</h2>
         <div id="chord-formula" class="subtitle">0-4-7 · C E G</div>
+        <div id="scale-row" class="scale-row"></div>
       </div>
       <div class="controls">
         <select id="overlay" aria-label="Label overlay">
@@ -237,6 +278,75 @@
     const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
     const OPEN_MIDI = engine.tuningMidi;
 
+    const INTERVAL_NAMES = {
+      0: "root",
+      1: "minor 2nd",
+      2: "major 2nd",
+      3: "minor 3rd",
+      4: "major 3rd",
+      5: "perfect 4th",
+      6: "diminished 5th",
+      7: "perfect 5th",
+      8: "augmented 5th",
+      9: "major 6th",
+      10: "minor 7th",
+      11: "major 7th"
+    };
+
+    const SCALE_PROFILES = {
+      // Major / extensions
+      "":        { name: "Major",          intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "5":       { name: "Major",          intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "sus4":    { name: "Major",          intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "sus2":    { name: "Major",          intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "add9":    { name: "Major",          intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "6":       { name: "Major",          intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "6/9":     { name: "Major",          intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "maj7":    { name: "Major",          intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "maj9":    { name: "Major",          intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "maj13":   { name: "Major",          intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "maj7#11": { name: "Lydian",         intervals: [0, 2, 4, 6, 7, 9, 11] },
+
+      // Minor / extensions (natural minor default so m6 surfaces "+ major 6th [note] added")
+      "m":        { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m(add9)":  { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m6":       { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "mb6":      { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m6/9":     { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m7":       { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m9":       { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m11":      { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m13":      { name: "Natural Minor", intervals: [0, 2, 3, 5, 7, 8, 10] },
+      "m7b5":     { name: "Locrian",        intervals: [0, 1, 3, 5, 6, 8, 10] },
+      "m9b5":     { name: "Locrian",        intervals: [0, 1, 3, 5, 6, 8, 10] },
+      "m(maj7)":  { name: "Melodic Minor", intervals: [0, 2, 3, 5, 7, 9, 11] },
+      "m9(maj7)": { name: "Melodic Minor", intervals: [0, 2, 3, 5, 7, 9, 11] },
+
+      // Dominant / altered
+      "7":      { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "7sus4":  { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "9":      { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "9sus4":  { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "11":     { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "13":     { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "13sus4": { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "7b5":    { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "9b5":    { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "7b9":    { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "7#9":    { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "7b5(#9)":{ name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "7#11":   { name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+
+      // Aug & Dim
+      "+":    { name: "Major",         intervals: [0, 2, 4, 5, 7, 9, 11] },
+      "+7":   { name: "Mixolydian",    intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "+9":   { name: "Mixolydian",    intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "+7b9": { name: "Mixolydian",    intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "+7#9": { name: "Mixolydian",    intervals: [0, 2, 4, 5, 7, 9, 10] },
+      "dim":  { name: "Whole-Half Dim", intervals: [0, 2, 3, 5, 6, 8, 9, 11] },
+      "dim7": { name: "Whole-Half Dim", intervals: [0, 2, 3, 5, 6, 8, 9, 11] }
+    };
+
     const CATEGORIES = QUALITIES.reduce((acc, item) => {
       (acc[item.cat] ??= []).push(item);
       return acc;
@@ -264,6 +374,37 @@
       if (rel === 4 || rel === 3) return "var(--third)";
       if (rel === 7 || rel === 6 || rel === 8) return "var(--fifth)";
       return "var(--ext)";
+    }
+
+    function renderScaleRow(spec) {
+      const row = document.getElementById("scale-row");
+      const profile = SCALE_PROFILES[spec.quality.q] || SCALE_PROFILES[""];
+      const scaleRelSet = new Set(profile.intervals);
+
+      const scaleNotesHtml = profile.intervals.map(iv => {
+        const pc = (spec.rootPc + iv) % 12;
+        const noteName = spec.pcNames[pc];
+        const inChord = spec.targetPcs.has(pc);
+        const bg = inChord ? `background:${toneColor(pc, spec.rootPc)};` : "";
+        return `<span class="scale-note${inChord ? " in-chord" : ""}" style="${bg}">${noteName}</span>`;
+      }).join("");
+
+      const addedHtml = spec.quality.intervals
+        .filter(iv => !scaleRelSet.has(iv))
+        .map(iv => {
+          const pc = (spec.rootPc + iv) % 12;
+          const noteName = spec.pcNames[pc];
+          const label = spec.quality.labels[iv] || INTERVAL_NAMES[iv] || `${iv}st`;
+          const desc = INTERVAL_NAMES[iv] || label;
+          return `<span class="added-pill">+ ${desc} [${noteName}] added</span>`;
+        })
+        .join("");
+
+      row.innerHTML = `
+        <span class="scale-label">${spec.root} ${profile.name}:</span>
+        ${scaleNotesHtml}
+        ${addedHtml}
+      `;
     }
 
     function buildBoxSvgMarkup(voicing, { isActive = false } = {}) {
@@ -480,6 +621,7 @@
         `${spec.symbol} · ${state.root} ${state.qualityObj.name}`;
       document.getElementById("chord-formula").textContent =
         `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}`;
+      renderScaleRow(spec);
 
       if (current) {
         renderVoicingFrames(voicings);
