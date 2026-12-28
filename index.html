@@ -20,8 +20,15 @@
           <option value="intervals">Intervals</option>
           <option value="fingers">Fingers</option>
         </select>
+        <select id="bass-select" aria-label="Slash bass note">
+          <option value="">Bass: Root</option>
+        </select>
         <button id="toggle-all-tones" type="button">All Tones</button>
         <button id="strum-btn" type="button">Strum</button>
+        <button id="open-notebook" class="notebook-btn" type="button" aria-haspopup="dialog">
+          <span>Notebook</span>
+          <span id="notebook-count" class="notebook-count">0</span>
+        </button>
         <button id="open-settings" type="button" aria-haspopup="dialog">Settings</button>
         <button id="toggle-menu" type="button" aria-expanded="true">Hide Menu</button>
       </div>
@@ -44,6 +51,28 @@
     <div id="roots" class="roots"></div>
     <div id="categories"></div>
   </aside>
+
+  <div id="notebook-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="notebook-title">
+    <div class="modal modal--wide">
+      <div class="modal-header">
+        <h3 id="notebook-title">Chord Notebook</h3>
+        <button id="close-notebook" class="close-btn" type="button">Done</button>
+      </div>
+
+      <div class="notebook-toolbar">
+        <div id="notebook-format-seg" class="seg-control">
+          <button type="button" data-format="frames" class="active">Diagram Frames</button>
+          <button type="button" data-format="text">Plain Text Tabs</button>
+        </div>
+        <div class="controls">
+          <button id="print-notebook" type="button">Print Window</button>
+          <button id="clear-notebook" type="button">Clear All</button>
+        </div>
+      </div>
+
+      <div id="notebook-list" class="notebook-list"></div>
+    </div>
+  </div>
 
   <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="modal">
@@ -86,6 +115,7 @@
     import { ChordEngine, ROOTS, QUALITIES } from "./chordEngine.js";
 
     const STORAGE_KEY = "chordv1_settings_v1";
+    const NOTEBOOK_KEY = "chordv1_notebook_v1";
     const STRUM_DELAY_MS = { slow: 110, medium: 55, fast: 24 };
 
     const engine = new ChordEngine();
@@ -134,9 +164,19 @@
       }
     }
 
+    function loadNotebook() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(NOTEBOOK_KEY) || "[]");
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
     const saved = loadSavedSettings();
     const state = {
       root: "C",
+      bass: "",
       qualityObj: QUALITIES[0],
       voicingIdx: 0,
       overlay: "notes",
@@ -148,6 +188,8 @@
       theme: ["light", "dark", "fancy"].includes(saved.theme) ? saved.theme : "dark"
     };
 
+    let notebook = loadNotebook();
+    let notebookPrintFormat = "frames";
     let audioCtx;
 
     function saveSettings() {
@@ -158,6 +200,18 @@
           theme: state.theme
         }));
       } catch {}
+    }
+
+    function saveNotebook() {
+      try {
+        localStorage.setItem(NOTEBOOK_KEY, JSON.stringify(notebook));
+      } catch {}
+      updateNotebookBadge();
+    }
+
+    function updateNotebookBadge() {
+      const el = document.getElementById("notebook-count");
+      if (el) el.textContent = String(notebook.length);
     }
 
     function applyTheme() {
@@ -200,7 +254,8 @@
     function getVoicings() {
       const raw = engine.generateVoicings(state.root, state.qualityObj.q, {
         count: 5,
-        stringCount: state.strumStrings
+        stringCount: state.strumStrings,
+        bass: state.bass || null
       });
       return raw.map(v => scopeVoicingToStrings(v, state.strumStrings));
     }
@@ -275,9 +330,9 @@
             const fill = toneColor(pc, ROOT_PC[state.root]);
             const cy = padY + (row - 0.5) * gapY;
             const label = !isActive
-              ? (voicing.fingers[s] || f)
+              ? ((voicing.fingers && voicing.fingers[s]) || f)
               : state.overlay === "fingers"
-                ? (voicing.fingers[s] || "")
+                ? ((voicing.fingers && voicing.fingers[s]) || "")
                 : state.overlay === "intervals"
                   ? (state.qualityObj.labels[(pc - ROOT_PC[state.root] + 12) % 12] || PC_NAMES[pc])
                   : PC_NAMES[pc];
@@ -327,6 +382,23 @@
       });
     }
 
+    function addVoicingToNotebook(voicing, spec) {
+      notebook.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        symbol: spec.symbol,
+        name: `${spec.root} ${spec.quality.name}`,
+        category: voicing.category,
+        baseFret: voicing.baseFret,
+        frets: [...voicing.frets],
+        fingers: [...(voicing.fingers || [])],
+        barre: voicing.barre ? { ...voicing.barre } : null,
+        notes: [...(voicing.notes || [])],
+        tuningMidi: [...engine.tuningMidi]
+      });
+      saveNotebook();
+      if (notebookModal.classList.contains("open")) renderNotebookModal();
+    }
+
     function renderVoicingFrames(voicings) {
       const strip = document.getElementById("voicing-strip");
       strip.innerHTML = "";
@@ -352,6 +424,27 @@
           </div>
         `;
 
+        if (isActive) {
+          const addBtn = document.createElement("button");
+          addBtn.type = "button";
+          addBtn.className = "frame-add-btn";
+          addBtn.textContent = "+";
+          addBtn.title = "Add to notebook";
+          addBtn.setAttribute("aria-label", "Add to notebook");
+          addBtn.onclick = ev => {
+            ev.stopPropagation();
+            const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
+            addVoicingToNotebook(v, spec);
+            addBtn.textContent = "✓";
+            addBtn.classList.add("added");
+            setTimeout(() => {
+              addBtn.textContent = "+";
+              addBtn.classList.remove("added");
+            }, 900);
+          };
+          btn.appendChild(addBtn);
+        }
+
         btn.onclick = () => { state.voicingIdx = idx; render(); };
         strip.appendChild(btn);
       });
@@ -364,7 +457,7 @@
       const startX = 64, endX = 956, topY = 34, bottomY = 214;
       const fretW = (endX - startX) / fretsCount;
       const strGap = (bottomY - topY) / 5;
-      const spec = engine.spellChord(state.root, state.qualityObj.q);
+      const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
       const rootPc = spec.rootPc;
 
       let out = `<rect x="${startX}" y="${topY}" width="${endX - startX}" height="${bottomY - topY}" rx="6" fill="var(--fret-bg)" stroke="var(--border)" />`;
@@ -419,6 +512,100 @@
       svg.innerHTML = out;
     }
 
+    function voicingToPlainTextTab(entry) {
+      const stringNames = ["e", "B", "G", "D", "A", "E"];
+      const fretsHighToLow = [...entry.frets].reverse();
+      const lines = fretsHighToLow.map((f, idx) => {
+        const fretStr = f < 0 ? "x" : String(f);
+        return `${stringNames[idx]}|--${fretStr.padStart(2, "-")}--|`;
+      });
+      return `${entry.symbol} (${entry.frets.map(f => (f < 0 ? "x" : f)).join("-")})\n` + lines.join("\n");
+    }
+
+    function renderNotebookModal() {
+      const listEl = document.getElementById("notebook-list");
+      if (!notebook.length) {
+        listEl.innerHTML = `<div class="notebook-empty">No chords saved yet. Select a chord frame and click the circled + button.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = "";
+      notebook.forEach((entry, idx) => {
+        const card = document.createElement("div");
+        card.className = "notebook-item";
+        const pseudoVoicing = {
+          baseFret: entry.baseFret || 1,
+          frets: entry.frets,
+          fingers: entry.fingers || [],
+          barre: entry.barre || null
+        };
+        card.innerHTML = `
+          <div class="notebook-item-head">
+            <span>${idx + 1}. ${entry.symbol}</span>
+            <span style="color:var(--muted);font-size:11px;">${entry.category || ""}</span>
+          </div>
+          <svg viewBox="0 0 230 225">${buildBoxSvgMarkup(pseudoVoicing, { isActive: false })}</svg>
+          <div class="notebook-item-actions">
+            <button type="button" data-action="strum" data-idx="${idx}">Strum</button>
+            <button type="button" data-action="remove" data-idx="${idx}">Remove</button>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    function openPrintableNotebook() {
+      if (!notebook.length) return;
+      const win = window.open("", "_blank", "noopener,noreferrer,width=900,height=700");
+      if (!win) return;
+
+      const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+      const bodyHtml = notebookPrintFormat === "text"
+        ? `<pre style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.45;white-space:pre-wrap;">${esc(notebook.map(voicingToPlainTextTab).join("\n\n"))}</pre>`
+        : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;">${
+            notebook.map((entry, i) => {
+              const v = { baseFret: entry.baseFret || 1, frets: entry.frets, fingers: entry.fingers || [], barre: entry.barre || null };
+              const svg = buildBoxSvgMarkup(v, { isActive: false })
+                .replaceAll("var(--nut-color)", "#111")
+                .replaceAll("var(--fret-line)", "#444")
+                .replaceAll("var(--border)", "#888")
+                .replaceAll("var(--muted)", "#555")
+                .replaceAll("var(--root)", "#d9480f")
+                .replaceAll("var(--third)", "#2b8a3e")
+                .replaceAll("var(--fifth)", "#1971c2")
+                .replaceAll("var(--ext)", "#e67700");
+              return `
+                <div style="border:1px solid #ccc;border-radius:10px;padding:10px;break-inside:avoid;">
+                  <div style="font-weight:700;margin-bottom:6px;">${i + 1}. ${esc(entry.symbol)}</div>
+                  <svg viewBox="0 0 230 225" style="width:100%;height:auto;display:block;">${svg}</svg>
+                  <div style="font-size:12px;color:#444;margin-top:4px;">${esc(entry.frets.map(f => (f < 0 ? "x" : f)).join("-"))}</div>
+                </div>`;
+            }).join("")
+          }</div>`;
+
+      win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Chord Notebook — Print</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; color: #111; }
+    h1 { font-size: 20px; margin: 0 0 16px; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="no-print" style="margin-bottom:16px;">
+    <button onclick="window.print()">Print / Save PDF</button>
+  </div>
+  <h1>Chord Notebook (${notebook.length})</h1>
+  ${bodyHtml}
+</body>
+</html>`);
+      win.document.close();
+    }
+
     function strum(voicing) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       audioCtx ??= new Ctx();
@@ -452,11 +639,14 @@
       const voicings = getVoicings();
       if (state.voicingIdx >= voicings.length) state.voicingIdx = 0;
       const current = voicings[state.voicingIdx] || voicings[0];
-      const spec = engine.spellChord(state.root, state.qualityObj.q);
+      const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
+      const bassWarn = current && spec.bassPc !== null && !current.slashMatch
+        ? ` · bass mismatch (got ${current.bassNote})`
+        : "";
       const missingNote = current?.missingRequired?.length ? ` · missing: ${current.missingRequired.join(", ")}` : "";
 
       document.getElementById("chord-title").textContent = `${spec.symbol} · ${state.root} ${state.qualityObj.name}`;
-      document.getElementById("chord-formula").textContent = `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}`;
+      document.getElementById("chord-formula").textContent = `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}${bassWarn}`;
       renderScaleRow(spec);
 
       if (current) {
@@ -466,10 +656,70 @@
     }
 
     const modal = document.getElementById("settings-modal");
+    const notebookModal = document.getElementById("notebook-modal");
+
     document.getElementById("open-settings").addEventListener("click", () => modal.classList.add("open"));
     document.getElementById("close-settings").addEventListener("click", () => modal.classList.remove("open"));
     modal.addEventListener("click", e => { if (e.target === modal) modal.classList.remove("open"); });
-    document.addEventListener("keydown", e => { if (e.key === "Escape") modal.classList.remove("open"); });
+
+    document.getElementById("open-notebook").addEventListener("click", () => {
+      renderNotebookModal();
+      notebookModal.classList.add("open");
+    });
+    document.getElementById("close-notebook").addEventListener("click", () => notebookModal.classList.remove("open"));
+    notebookModal.addEventListener("click", e => { if (e.target === notebookModal) notebookModal.classList.remove("open"); });
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        modal.classList.remove("open");
+        notebookModal.classList.remove("open");
+      }
+    });
+
+    document.getElementById("notebook-format-seg").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-format]");
+      if (!btn) return;
+      notebookPrintFormat = btn.dataset.format;
+      document.querySelectorAll("#notebook-format-seg button").forEach(b => {
+        b.classList.toggle("active", b.dataset.format === notebookPrintFormat);
+      });
+    });
+
+    document.getElementById("notebook-list").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const idx = Number(btn.dataset.idx);
+      const entry = notebook[idx];
+      if (!entry) return;
+      if (btn.dataset.action === "remove") {
+        notebook.splice(idx, 1);
+        saveNotebook();
+        renderNotebookModal();
+      } else if (btn.dataset.action === "strum") {
+        strum({ frets: entry.frets });
+      }
+    });
+
+    document.getElementById("clear-notebook").addEventListener("click", () => {
+      notebook = [];
+      saveNotebook();
+      renderNotebookModal();
+    });
+
+    document.getElementById("print-notebook").addEventListener("click", openPrintableNotebook);
+
+    const bassSelect = document.getElementById("bass-select");
+    ROOTS.forEach(r => {
+      const opt = document.createElement("option");
+      opt.value = r;
+      opt.textContent = `/ ${r}`;
+      bassSelect.appendChild(opt);
+    });
+    bassSelect.addEventListener("change", e => {
+      state.bass = e.target.value;
+      state.voicingIdx = 0;
+      render();
+    });
 
     document.getElementById("strum-strings-seg").addEventListener("click", e => {
       const btn = e.target.closest("button[data-strings]");
@@ -514,6 +764,7 @@
       e.currentTarget.setAttribute("aria-expanded", String(!state.menuCollapsed));
     });
 
+    updateNotebookBadge();
     render();
   </script>
 </body>
