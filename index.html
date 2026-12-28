@@ -1,43 +1,405 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>Maris Antiqua: Empires of the Bronze Age</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chord Atlas — chordv1</title>
+  <style>
+    :root {
+      --bg: #0e1116;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --root: #f97316;
+      --third: #22c55e;
+      --fifth: #38bdf8;
+      --ext: #eab308;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 16px;
+      overflow-y: auto;
+      max-height: 100vh;
+    }
+    h1 { margin: 0 0 12px; font-size: 18px; }
+    input[type="search"], select, button {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    input[type="search"] { width: 100%; margin-bottom: 12px; }
+    .roots {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .cat-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 14px 0 6px;
+    }
+    .chord-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+    button.active {
+      background: var(--accent);
+      color: #07101c;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+    main {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      max-width: 1120px;
+    }
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .cards {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .tabs { display: flex; gap: 6px; }
+    svg { width: 100%; height: auto; display: block; }
+    @media (max-width: 860px) {
+      body { grid-template-columns: 1fr; }
+      aside { max-height: none; border-right: 0; border-bottom: 1px solid var(--border); }
+      .cards { grid-template-columns: 1fr; }
+    }
+  </style>
 </head>
 <body>
-    <div id="game-container">
-        <header>
-            <h1>MARIS ANTIQUA</h1>
-            <p>Empires of the Bronze Age — Firebase Edition</p>
-        </header>
+  <aside>
+    <h1>Chord Atlas</h1>
+    <input id="search" type="search" placeholder="Filter qualities (e.g. m7b5, 9, dim)..." />
+    <div id="roots" class="roots"></div>
+    <div id="categories"></div>
+  </aside>
 
-        <div id="dashboard">
-            <div class="panel">
-                <h3>Global State</h3>
-                <p id="game-phase">Phase: Waiting for Captains...</p>
-                <p id="wind-card">Wind & Tide: None</p>
-                <p id="threat-track">Sea Peoples Threat: 0 / 10</p>
-            </div>
-
-            <div class="panel">
-                <h3>Thalassocrat Commands</h3>
-                <p>Select your hidden action for this round:</p>
-                <button onclick="submitAction('SAIL')">Sail ⛵</button>
-                <button onclick="submitAction('TRADE')">Trade 🏺</button>
-                <button onclick="submitAction('RAID')">Raid ⚔️</button>
-                <button onclick="submitAction('BUILD')">Build 🏗️</button>
-                <p>Current Locked Order: <span id="my-command">None</span></p>
-            </div>
-        </div>
-
-        <div id="leaderboard">
-            <h3>Active Captains</h3>
-            <ul id="player-list"></ul>
-        </div>
+  <main>
+    <div class="header-row">
+      <div>
+        <h2 id="chord-title" style="margin:0;">C · C Major</h2>
+        <div id="chord-formula" class="subtitle">0-4-7 · C E G</div>
+      </div>
+      <div class="controls">
+        <div id="voicing-tabs" class="tabs"></div>
+        <select id="overlay" aria-label="Label overlay">
+          <option value="notes">Notes</option>
+          <option value="intervals">Intervals</option>
+          <option value="fingers">Fingers</option>
+        </select>
+        <button id="toggle-all-tones" type="button">All Tones</button>
+        <button id="strum-btn" type="button">Strum</button>
+      </div>
     </div>
 
-    <!-- Firebase SDK Scripts -->
-    <script type="module" src="app.js"></script>
+    <div class="cards">
+      <div class="card">
+        <div class="card-head">
+          <span id="voicing-type">Open</span>
+          <span id="voicing-base">Nut</span>
+        </div>
+        <svg id="box-diagram" viewBox="0 0 230 225"></svg>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span>Full Fretboard (E2–E4)</span>
+          <span>Root · 3rd · 5th · Ext</span>
+        </div>
+        <svg id="fretboard" viewBox="0 0 980 235"></svg>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { ChordEngine, ROOTS, QUALITIES } from "./chordEngine.js";
+
+    const engine = new ChordEngine();
+    const ROOT_PC = {
+      C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4,
+      F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9,
+      "A#": 10, Bb: 10, B: 11
+    };
+    const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+    const OPEN_MIDI = engine.tuningMidi;
+
+    const CATEGORIES = QUALITIES.reduce((acc, item) => {
+      (acc[item.cat] ??= []).push(item);
+      return acc;
+    }, {});
+
+    const state = {
+      root: "C",
+      qualityObj: QUALITIES[0],
+      voicingIdx: 0,
+      overlay: "notes",
+      showAllTones: false,
+      filter: ""
+    };
+
+    function getVoicings() {
+      return engine.generateVoicings(state.root, state.qualityObj.q, { count: 5 });
+    }
+
+    function toneColor(pc, rootPc) {
+      const rel = (pc - rootPc + 12) % 12;
+      if (rel === 0) return "var(--root)";
+      if (rel === 4 || rel === 3) return "var(--third)";
+      if (rel === 7 || rel === 6 || rel === 8) return "var(--fifth)";
+      return "var(--ext)";
+    }
+
+    function renderSidebar() {
+      const rootsEl = document.getElementById("roots");
+      rootsEl.innerHTML = "";
+      ROOTS.forEach(r => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = r;
+        if (r === state.root) b.classList.add("active");
+        b.onclick = () => { state.root = r; render(); };
+        rootsEl.appendChild(b);
+      });
+
+      const catsEl = document.getElementById("categories");
+      catsEl.innerHTML = "";
+      const qFilter = state.filter.trim().toLowerCase();
+      Object.entries(CATEGORIES).forEach(([cat, items]) => {
+        const filtered = items.filter(i =>
+          (state.root + i.q).toLowerCase().includes(qFilter) ||
+          i.name.toLowerCase().includes(qFilter)
+        );
+        if (!filtered.length) return;
+        const wrap = document.createElement("div");
+        wrap.innerHTML = `<div class="cat-title">${cat}</div>`;
+        const pills = document.createElement("div");
+        pills.className = "chord-pills";
+        filtered.forEach(item => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = state.root + item.q;
+          if (item.q === state.qualityObj.q) b.classList.add("active");
+          b.onclick = () => { state.qualityObj = item; state.voicingIdx = 0; render(); };
+          pills.appendChild(b);
+        });
+        wrap.appendChild(pills);
+        catsEl.appendChild(wrap);
+      });
+    }
+
+    function renderBox(voicing) {
+      const svg = document.getElementById("box-diagram");
+      const baseFret = voicing.baseFret;
+      document.getElementById("voicing-type").textContent = voicing.category;
+      document.getElementById("voicing-base").textContent = baseFret === 1 ? "Nut" : `${baseFret}fr`;
+
+      const padX = 28, padY = 34, cols = 5, rows = 5, gapX = 34, gapY = 33;
+      let out = `<line x1="${padX}" y1="${padY}" x2="${padX + cols * gapX}" y2="${padY}" stroke="${baseFret === 1 ? "#e6edf3" : "#484f58"}" stroke-width="${baseFret === 1 ? 5 : 2}" />`;
+      for (let r = 1; r <= rows; r++) {
+        out += `<line x1="${padX}" y1="${padY + r * gapY}" x2="${padX + cols * gapX}" y2="${padY + r * gapY}" stroke="#30363d" stroke-width="1.5" />`;
+      }
+      for (let c = 0; c <= cols; c++) {
+        out += `<line x1="${padX + c * gapX}" y1="${padY}" x2="${padX + c * gapX}" y2="${padY + rows * gapY}" stroke="#484f58" stroke-width="1.5" />`;
+      }
+
+      if (voicing.barre) {
+        const row = voicing.barre.fret - baseFret + 1;
+        if (row >= 1 && row <= rows) {
+          const x1 = padX + voicing.barre.fromString * gapX - 11;
+          const x2 = padX + voicing.barre.toString * gapX + 11;
+          const cy = padY + (row - 0.5) * gapY;
+          out += `<rect x="${x1}" y="${cy - 11}" width="${x2 - x1}" height="22" rx="11" fill="rgba(245,158,11,0.22)" stroke="#f59e0b" stroke-width="1.5" />`;
+        }
+      }
+
+      voicing.frets.forEach((f, s) => {
+        const x = padX + s * gapX;
+        if (f < 0) {
+          out += `<text x="${x}" y="20" text-anchor="middle" fill="#8b949e" font-size="13">X</text>`;
+        } else if (f === 0) {
+          out += `<circle cx="${x}" cy="16" r="5" fill="none" stroke="#e6edf3" stroke-width="1.8" />`;
+        } else {
+          const row = f - baseFret + 1;
+          if (row >= 1 && row <= rows) {
+            const pc = (engine.tuningPc[s] + f) % 12;
+            const fill = toneColor(pc, ROOT_PC[state.root]);
+            const cy = padY + (row - 0.5) * gapY;
+            const label = state.overlay === "fingers" ? (voicing.fingers[s] || "") : PC_NAMES[pc];
+            out += `<circle cx="${x}" cy="${cy}" r="11" fill="${fill}" />`;
+            out += `<text x="${x}" y="${cy + 4}" text-anchor="middle" fill="#0e1116" font-size="10" font-weight="700">${label}</text>`;
+          }
+        }
+      });
+      svg.innerHTML = out;
+    }
+
+    function renderFretboard(voicing) {
+      const svg = document.getElementById("fretboard");
+      const fretsCount = 15;
+      const startX = 64, endX = 956, topY = 34, bottomY = 214;
+      const fretW = (endX - startX) / fretsCount;
+      const strGap = (bottomY - topY) / 5;
+      const spec = engine.spellChord(state.root, state.qualityObj.q);
+      const rootPc = spec.rootPc;
+
+      let out = `<rect x="${startX}" y="${topY}" width="${endX - startX}" height="${bottomY - topY}" rx="4" fill="#1d222b" stroke="#30363d" />`;
+      [3, 5, 7, 9, 12, 15].forEach(fr => {
+        const x = startX + (fr - 0.5) * fretW;
+        out += `<text x="${x}" y="20" text-anchor="middle" fill="#8b949e" font-size="11">${fr}</text>`;
+        if (fr === 12) {
+          out += `<circle cx="${x}" cy="${topY + strGap * 1.5}" r="5" fill="#2c3542" />`;
+          out += `<circle cx="${x}" cy="${topY + strGap * 3.5}" r="5" fill="#2c3542" />`;
+        } else {
+          out += `<circle cx="${x}" cy="${(topY + bottomY) / 2}" r="5" fill="#2c3542" />`;
+        }
+      });
+      for (let f = 0; f <= fretsCount; f++) {
+        const x = startX + f * fretW;
+        out += `<line x1="${x}" y1="${topY}" x2="${x}" y2="${bottomY}" stroke="${f === 0 ? "#e6edf3" : "#484f58"}" stroke-width="${f === 0 ? 5 : 2}" />`;
+      }
+      for (let s = 0; s < 6; s++) {
+        const visualRow = 5 - s;
+        const y = topY + visualRow * strGap;
+        out += `<line x1="${startX}" y1="${y}" x2="${endX}" y2="${y}" stroke="#9ca3af" stroke-width="${1 + s * 0.35}" />`;
+        const f = voicing.frets[s];
+        if (f < 0) {
+          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="#8b949e" font-size="12" font-weight="700">X</text>`;
+        } else if (f === 0) {
+          const pc = engine.tuningPc[s];
+          out += `<circle cx="38" cy="${y}" r="11" fill="${toneColor(pc, rootPc)}" />`;
+          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="#0e1116" font-size="10" font-weight="700">${PC_NAMES[pc]}</text>`;
+        }
+      }
+      for (let s = 0; s < 6; s++) {
+        const visualRow = 5 - s;
+        const y = topY + visualRow * strGap;
+        const activeFret = voicing.frets[s];
+        for (let f = 1; f <= fretsCount; f++) {
+          const pc = (engine.tuningPc[s] + f) % 12;
+          const isSelected = activeFret === f;
+          if (!isSelected && !(state.showAllTones && spec.targetPcs.has(pc))) continue;
+          const x = startX + (f - 0.5) * fretW;
+          const rel = (pc - rootPc + 12) % 12;
+          const fill = toneColor(pc, rootPc);
+          const opacity = isSelected ? 1 : 0.28;
+          let label = PC_NAMES[pc];
+          if (state.overlay === "intervals") label = state.qualityObj.labels[rel] || PC_NAMES[pc];
+          if (state.overlay === "fingers") label = isSelected && voicing.fingers[s] ? voicing.fingers[s] : PC_NAMES[pc];
+          out += `<circle cx="${x}" cy="${y}" r="12" fill="${fill}" opacity="${opacity}" stroke="${isSelected ? "#fff" : "none"}" stroke-width="1.5" />`;
+          out += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#0e1116" font-size="10" font-weight="800" opacity="${isSelected ? 1 : 0.9}">${label}</text>`;
+        }
+      }
+      svg.innerHTML = out;
+    }
+
+    function strum(voicing) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      voicing.frets.forEach((f, s) => {
+        if (f < 0) return;
+        const midi = OPEN_MIDI[s] + f;
+        const freq = 440 * Math.pow(2, (midi - 69) / 12);
+        const t = ctx.currentTime + s * 0.055;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.14, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0008, t + 1.1);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 1.15);
+      });
+    }
+
+    function render() {
+      renderSidebar();
+      const voicings = getVoicings();
+      const current = voicings[state.voicingIdx] || voicings[0];
+      const spec = engine.spellChord(state.root, state.qualityObj.q);
+      const missingNote = current?.missingRequired?.length
+        ? ` · missing: ${current.missingRequired.join(", ")}`
+        : "";
+
+      document.getElementById("chord-title").textContent =
+        `${spec.symbol} · ${state.root} ${state.qualityObj.name}`;
+      document.getElementById("chord-formula").textContent =
+        `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}`;
+
+      const tabs = document.getElementById("voicing-tabs");
+      tabs.innerHTML = "";
+      voicings.forEach((_, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = `V${idx + 1}`;
+        if (idx === state.voicingIdx) b.classList.add("active");
+        b.onclick = () => { state.voicingIdx = idx; render(); };
+        tabs.appendChild(b);
+      });
+
+      if (current) {
+        renderBox(current);
+        renderFretboard(current);
+      }
+    }
+
+    document.getElementById("search").addEventListener("input", e => { state.filter = e.target.value; renderSidebar(); });
+    document.getElementById("overlay").addEventListener("change", e => { state.overlay = e.target.value; render(); });
+    document.getElementById("toggle-all-tones").addEventListener("click", e => {
+      state.showAllTones = !state.showAllTones;
+      e.target.classList.toggle("active", state.showAllTones);
+      render();
+    });
+    document.getElementById("strum-btn").addEventListener("click", () => {
+      const voicings = getVoicings();
+      if (voicings[state.voicingIdx]) strum(voicings[state.voicingIdx]);
+    });
+
+    render();
+  </script>
 </body>
 </html>
