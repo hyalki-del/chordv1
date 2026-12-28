@@ -546,7 +546,6 @@
           </div>
           <svg viewBox="0 0 230 225">${buildBoxSvgMarkup(pseudoVoicing, { isActive: false })}</svg>
           <div class="notebook-item-actions">
-            <button type="button" data-action="strum" data-idx="${idx}">Strum</button>
             <button type="button" data-action="remove" data-idx="${idx}">Remove</button>
           </div>
         `;
@@ -556,8 +555,11 @@
 
     function openPrintableNotebook() {
       if (!notebook.length) return;
-      const win = window.open("", "_blank", "noopener,noreferrer,width=900,height=700");
-      if (!win) return;
+      const win = window.open("", "_blank", "noreferrer,width=900,height=700");
+      if (!win) {
+        alert("Pop-up blocked. Allow pop-ups for this site to open the print window.");
+        return;
+      }
 
       const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -584,6 +586,7 @@
             }).join("")
           }</div>`;
 
+      win.document.open();
       win.document.write(`<!doctype html>
 <html>
 <head>
@@ -604,6 +607,7 @@
 </body>
 </html>`);
       win.document.close();
+      win.focus();
     }
 
     function strum(voicing) {
@@ -695,8 +699,6 @@
         notebook.splice(idx, 1);
         saveNotebook();
         renderNotebookModal();
-      } else if (btn.dataset.action === "strum") {
-        strum({ frets: entry.frets });
       }
     });
 
