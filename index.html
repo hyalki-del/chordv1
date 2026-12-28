@@ -8,6 +8,7 @@
 </head>
 <body data-theme="dark">
   <main>
+    <div id="boot-error" class="boot-error" hidden></div>
     <div class="header-row">
       <div>
         <div class="title-line">
@@ -91,14 +92,12 @@
     const STORAGE_KEY = "chordv1_settings_v1";
     const STRUM_DELAY_MS = { slow: 110, medium: 55, fast: 24 };
 
-    const engine = new ChordEngine();
     const ROOT_PC = {
       C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4,
       F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9,
       "A#": 10, Bb: 10, B: 11
     };
     const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
-    const OPEN_MIDI = engine.tuningMidi;
 
     const INTERVAL_NAMES = {
       0: "root", 1: "minor 2nd", 2: "major 2nd", 3: "minor 3rd", 4: "major 3rd",
@@ -128,6 +127,20 @@
       (acc[item.cat] ??= []).push(item);
       return acc;
     }, {});
+
+    function showBootError(err) {
+      console.error(err);
+      const box = document.getElementById("boot-error");
+      if (!box) return;
+      box.hidden = false;
+      box.textContent = `Render error: ${err?.message || String(err)}`;
+    }
+
+    window.addEventListener("error", e => showBootError(e.error || e.message));
+    window.addEventListener("unhandledrejection", e => showBootError(e.reason));
+
+    const engine = new ChordEngine();
+    const OPEN_MIDI = engine.tuningMidi;
 
     function loadSavedSettings() {
       try {
@@ -177,7 +190,6 @@
       });
     }
 
-    // Non-destructive display/playback scope: never mutates stored book frets/fingers.
     function getScopedView(voicing, stringCount) {
       const hiddenCount = stringCount && stringCount < 6 ? 6 - stringCount : 0;
       const effectiveFrets = voicing.frets.map((f, s) => (s < hiddenCount ? -1 : f));
@@ -188,10 +200,11 @@
           : null;
 
       const rootPc = ROOT_PC[state.root] ?? 0;
+      const firstSounding = voicing.frets.findIndex(x => x >= 0);
       const maskedRootOrBass = hiddenCount > 0 && voicing.frets.some((f, s) => {
         if (s >= hiddenCount || f < 0) return false;
         const pc = (engine.tuningPc[s] + f) % 12;
-        return pc === rootPc || s === voicing.frets.findIndex(x => x >= 0);
+        return pc === rootPc || s === firstSounding;
       });
 
       return {
@@ -204,8 +217,7 @@
     }
 
     function getVoicingBundle() {
-      const resolved = engine.resolveVoicings(state.root, state.qualityObj.q, { count: 5 });
-      return resolved;
+      return engine.resolveVoicings(state.root, state.qualityObj.q, { count: 5 });
     }
 
     function pickProgressionIndex(voicings, currentIdx) {
@@ -483,31 +495,35 @@
     }
 
     function render() {
-      applyTheme();
-      renderSidebar();
-      const { voicings, isBookComplete, bookCount } = getVoicingBundle();
-      if (state.voicingIdx >= voicings.length) state.voicingIdx = 0;
-      const current = voicings[state.voicingIdx] || voicings[0];
-      const spec = engine.spellChord(state.root, state.qualityObj.q);
-      const missingNote = current?.missingRequired?.length ? ` · missing: ${current.missingRequired.join(", ")}` : "";
-      const scopeNote = state.strumStrings && state.strumStrings < 6 ? ` · ${state.strumStrings}-str view` : "";
+      try {
+        applyTheme();
+        renderSidebar();
+        const { voicings, isBookComplete, bookCount } = getVoicingBundle();
+        if (state.voicingIdx >= voicings.length) state.voicingIdx = 0;
+        const current = voicings[state.voicingIdx] || voicings[0];
+        const spec = engine.spellChord(state.root, state.qualityObj.q);
+        const missingNote = current?.missingRequired?.length ? ` · missing: ${current.missingRequired.join(", ")}` : "";
+        const scopeNote = state.strumStrings && state.strumStrings < 6 ? ` · ${state.strumStrings}-str view` : "";
 
-      const badge = document.getElementById("source-badge");
-      if (current?.source === "book") {
-        badge.textContent = isBookComplete ? `Book · ${current.pageRef}` : `Book (${bookCount}/5) + Gen`;
-        badge.classList.toggle("unverified", !isBookComplete);
-      } else {
-        badge.textContent = "Generated · Unverified";
-        badge.classList.add("unverified");
-      }
+        const badge = document.getElementById("source-badge");
+        if (current?.source === "book") {
+          badge.textContent = isBookComplete ? `Book · ${current.pageRef}` : `Book (${bookCount}/5) + Gen`;
+          badge.classList.toggle("unverified", !isBookComplete);
+        } else {
+          badge.textContent = "Generated · Unverified";
+          badge.classList.add("unverified");
+        }
 
-      document.getElementById("chord-title").textContent = `${spec.symbol} · ${state.root} ${state.qualityObj.name}`;
-      document.getElementById("chord-formula").textContent = `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}${scopeNote}`;
-      renderScaleRow(spec);
+        document.getElementById("chord-title").textContent = `${spec.symbol} · ${state.root} ${state.qualityObj.name}`;
+        document.getElementById("chord-formula").textContent = `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}${scopeNote}`;
+        renderScaleRow(spec);
 
-      if (current) {
-        renderVoicingFrames(voicings);
-        renderFretboard(current);
+        if (current) {
+          renderVoicingFrames(voicings);
+          renderFretboard(current);
+        }
+      } catch (err) {
+        showBootError(err);
       }
     }
 
