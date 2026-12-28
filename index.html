@@ -124,8 +124,7 @@
       F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9,
       "A#": 10, Bb: 10, B: 11
     };
-    const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
-    const OPEN_MIDI = engine.tuningMidi;
+    const FALLBACK_PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 
     const INTERVAL_NAMES = {
       0: "root", 1: "minor 2nd", 2: "major 2nd", 3: "minor 3rd", 4: "major 3rd",
@@ -293,7 +292,9 @@
       row.innerHTML = `<span class="scale-label">${spec.root} ${profile.name}:</span>${scaleNotesHtml}${addedHtml}`;
     }
 
-    function buildBoxSvgMarkup(voicing, { isActive = false } = {}) {
+    function buildBoxSvgMarkup(voicing, { isActive = false, spec = null } = {}) {
+      const rootPc = spec ? spec.rootPc : (ROOT_PC[state.root] ?? 0);
+      const pcNames = spec ? spec.pcNames : FALLBACK_PC_NAMES;
       const hiddenCount = state.strumStrings && state.strumStrings < 6 ? 6 - state.strumStrings : 0;
       const baseFret = voicing.baseFret;
       const padX = 28, padY = 34, cols = 5, rows = 5, gapX = 34, gapY = 33;
@@ -330,15 +331,15 @@
           const row = f - baseFret + 1;
           if (row >= 1 && row <= rows) {
             const pc = (engine.tuningPc[s] + f) % 12;
-            const fill = toneColor(pc, ROOT_PC[state.root]);
+            const fill = toneColor(pc, rootPc);
             const cy = padY + (row - 0.5) * gapY;
             const label = !isActive
               ? ((voicing.fingers && voicing.fingers[s]) || f)
               : state.overlay === "fingers"
                 ? ((voicing.fingers && voicing.fingers[s]) || "")
                 : state.overlay === "intervals"
-                  ? (state.qualityObj.labels[(pc - ROOT_PC[state.root] + 12) % 12] || PC_NAMES[pc])
-                  : PC_NAMES[pc];
+                  ? (state.qualityObj.labels[(pc - rootPc + 12) % 12] || pcNames[pc])
+                  : pcNames[pc];
             out += `<circle cx="${x}" cy="${cy}" r="11" fill="${fill}" opacity="${dimmed ? 0.25 : 1}" />`;
             out += `<text x="${x}" y="${cy + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="700" opacity="${dimmed ? 0.35 : 1}">${label}</text>`;
           }
@@ -402,7 +403,7 @@
       if (notebookModal.classList.contains("open")) renderNotebookModal();
     }
 
-    function renderVoicingFrames(voicings) {
+    function renderVoicingFrames(voicings, spec) {
       const strip = document.getElementById("voicing-strip");
       strip.innerHTML = "";
 
@@ -419,7 +420,7 @@
           <div class="frame-head">
             <span>${v.category} · ${soundingCount}-str</span>
           </div>
-          <svg viewBox="0 0 360 225">${buildBoxSvgMarkup(v, { isActive })}</svg>
+          <svg viewBox="0 0 360 225">${buildBoxSvgMarkup(v, { isActive, spec })}</svg>
           <div class="frame-meta">
             <span>${fretSummary}</span>
           </div>
@@ -434,7 +435,6 @@
           addBtn.setAttribute("aria-label", "Add to notebook");
           addBtn.onclick = ev => {
             ev.stopPropagation();
-            const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
             addVoicingToNotebook(v, spec);
             addBtn.textContent = "✓";
             addBtn.classList.add("added");
@@ -451,15 +451,15 @@
       });
     }
 
-    function renderFretboard(voicing) {
+    function renderFretboard(voicing, spec) {
       const svg = document.getElementById("fretboard");
       const hiddenCount = state.strumStrings && state.strumStrings < 6 ? 6 - state.strumStrings : 0;
       const fretsCount = 15;
       const startX = 64, endX = 956, topY = 34, bottomY = 214;
       const fretW = (endX - startX) / fretsCount;
       const strGap = (bottomY - topY) / 5;
-      const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
       const rootPc = spec.rootPc;
+      const pcNames = spec.pcNames;
 
       let out = `<rect x="${startX}" y="${topY}" width="${endX - startX}" height="${bottomY - topY}" rx="6" fill="var(--fret-bg)" stroke="var(--border)" />`;
       [3, 5, 7, 9, 12, 15].forEach(fr => {
@@ -487,7 +487,7 @@
         } else if (f === 0) {
           const pc = engine.tuningPc[s];
           out += `<circle cx="38" cy="${y}" r="11" fill="${toneColor(pc, rootPc)}" opacity="${dimmed ? 0.25 : 1}" />`;
-          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="700">${PC_NAMES[pc]}</text>`;
+          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="700">${pcNames[pc]}</text>`;
         }
       }
       for (let s = 0; s < 6; s++) {
@@ -503,9 +503,9 @@
           const rel = (pc - rootPc + 12) % 12;
           const fill = toneColor(pc, rootPc);
           const opacity = dimmed ? 0.14 : (isSelected ? 1 : 0.28);
-          let label = PC_NAMES[pc];
-          if (state.overlay === "intervals") label = state.qualityObj.labels[rel] || PC_NAMES[pc];
-          if (state.overlay === "fingers") label = isSelected && voicing.fingers[s] ? voicing.fingers[s] : PC_NAMES[pc];
+          let label = pcNames[pc];
+          if (state.overlay === "intervals") label = state.qualityObj.labels[rel] || pcNames[pc];
+          if (state.overlay === "fingers") label = isSelected && voicing.fingers[s] ? voicing.fingers[s] : pcNames[pc];
           out += `<circle cx="${x}" cy="${y}" r="12" fill="${fill}" opacity="${opacity}" stroke="${isSelected && !dimmed ? "#fff" : "none"}" stroke-width="1.5" />`;
           out += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="800" opacity="${dimmed ? 0.35 : (isSelected ? 1 : 0.9)}">${label}</text>`;
         }
@@ -613,29 +613,34 @@
 
     function strum(voicing) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
-      audioCtx ??= new Ctx();
-      if (audioCtx.state === "suspended") audioCtx.resume();
+      if (!Ctx || !voicing?.frets) return;
 
-      const stepSec = (STRUM_DELAY_MS[state.strumSpeed] ?? 55) / 1000;
       const playableIndices = voicing.frets
         .map((f, s) => (f >= 0 ? s : -1))
         .filter(s => s >= 0);
+      if (!playableIndices.length) return;
 
-      playableIndices.forEach((s, i) => {
-        const midi = OPEN_MIDI[s] + voicing.frets[s];
-        const freq = 440 * Math.pow(2, (midi - 69) / 12);
-        const t = audioCtx.currentTime + i * stepSec;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.001, t);
-        gain.gain.exponentialRampToValueAtTime(0.14, t + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0008, t + 1.1);
-        osc.connect(gain).connect(audioCtx.destination);
-        osc.start(t);
-        osc.stop(t + 1.15);
-      });
+      try {
+        audioCtx ??= new Ctx();
+        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+
+        const stepSec = (STRUM_DELAY_MS[state.strumSpeed] ?? 55) / 1000;
+        playableIndices.forEach((s, i) => {
+          const midi = engine.tuningMidi[s] + voicing.frets[s];
+          const freq = 440 * Math.pow(2, (midi - 69) / 12);
+          const t = audioCtx.currentTime + i * stepSec;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.exponentialRampToValueAtTime(0.14, t + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+          osc.connect(gain).connect(audioCtx.destination);
+          osc.start(t);
+          osc.stop(t + 1.15);
+        });
+      } catch {}
     }
 
     function render() {
@@ -655,8 +660,8 @@
       renderScaleRow(spec);
 
       if (current) {
-        renderVoicingFrames(voicings);
-        renderFretboard(current);
+        renderVoicingFrames(voicings, spec);
+        renderFretboard(current, spec);
       }
     }
 
