@@ -8,13 +8,9 @@
 </head>
 <body data-theme="dark">
   <main>
-    <div id="boot-error" class="boot-error" hidden></div>
     <div class="header-row">
       <div>
-        <div class="title-line">
-          <h2 id="chord-title" style="margin:0; letter-spacing:-0.02em;">C · C Major</h2>
-          <span id="source-badge" class="source-badge">Book</span>
-        </div>
+        <h2 id="chord-title" style="margin:0; letter-spacing:-0.02em;">C · C Major</h2>
         <div id="chord-formula" class="subtitle">0-4-7 · C E G</div>
         <div id="scale-row" class="scale-row"></div>
       </div>
@@ -57,9 +53,9 @@
       </div>
 
       <div class="settings-group">
-        <span class="settings-label">Visual String Scope (Non-Destructive)</span>
+        <span class="settings-label">Active Strings</span>
         <div id="strum-strings-seg" class="seg-control">
-          <button type="button" data-strings="0">Any (6)</button>
+          <button type="button" data-strings="0">Any</button>
           <button type="button" data-strings="6">6-String</button>
           <button type="button" data-strings="5">5-String</button>
           <button type="button" data-strings="4">4-String</button>
@@ -87,17 +83,19 @@
   </div>
 
   <script type="module">
-    import { ChordEngine, ROOTS, QUALITIES } from "./chordEngine.js?v=2";
+    import { ChordEngine, ROOTS, QUALITIES } from "./chordEngine.js";
 
     const STORAGE_KEY = "chordv1_settings_v1";
     const STRUM_DELAY_MS = { slow: 110, medium: 55, fast: 24 };
 
+    const engine = new ChordEngine();
     const ROOT_PC = {
       C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4,
       F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9,
       "A#": 10, Bb: 10, B: 11
     };
     const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+    const OPEN_MIDI = engine.tuningMidi;
 
     const INTERVAL_NAMES = {
       0: "root", 1: "minor 2nd", 2: "major 2nd", 3: "minor 3rd", 4: "major 3rd",
@@ -128,20 +126,6 @@
       return acc;
     }, {});
 
-    function showBootError(err) {
-      console.error(err);
-      const box = document.getElementById("boot-error");
-      if (!box) return;
-      box.hidden = false;
-      box.textContent = `Render error: ${err?.message || String(err)}`;
-    }
-
-    window.addEventListener("error", e => showBootError(e.error || e.message));
-    window.addEventListener("unhandledrejection", e => showBootError(e.reason));
-
-    const engine = new ChordEngine();
-    const OPEN_MIDI = engine.tuningMidi;
-
     function loadSavedSettings() {
       try {
         return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
@@ -155,7 +139,6 @@
       root: "C",
       qualityObj: QUALITIES[0],
       voicingIdx: 0,
-      preferredArchetype: "Open",
       overlay: "notes",
       showAllTones: false,
       filter: "",
@@ -190,51 +173,36 @@
       });
     }
 
-    function getScopedView(voicing, stringCount) {
-      const hiddenCount = stringCount && stringCount < 6 ? 6 - stringCount : 0;
-      const effectiveFrets = voicing.frets.map((f, s) => (s < hiddenCount ? -1 : f));
-      const effectiveFingers = voicing.fingers.map((fg, s) => (s < hiddenCount ? 0 : fg));
-      const effectiveBarre =
+    function scopeVoicingToStrings(voicing, stringCount) {
+      if (!stringCount || stringCount >= 6) return voicing;
+
+      const hiddenCount = 6 - stringCount;
+      const scopedFrets = voicing.frets.map((f, s) => (s < hiddenCount ? -1 : f));
+      const scopedFingers = voicing.fingers.map((fg, s) => (s < hiddenCount ? 0 : fg));
+      const scopedNotes = voicing.notes.map((n, s) => (s < hiddenCount ? "X" : n));
+      const scopedBarre =
         voicing.barre && voicing.barre.toString >= hiddenCount
-          ? { ...voicing.barre, fromString: Math.max(voicing.barre.fromString, hiddenCount) }
+          ? {
+              ...voicing.barre,
+              fromString: Math.max(voicing.barre.fromString, hiddenCount)
+            }
           : null;
 
-      const rootPc = ROOT_PC[state.root] ?? 0;
-      const firstSounding = voicing.frets.findIndex(x => x >= 0);
-      const maskedRootOrBass = hiddenCount > 0 && voicing.frets.some((f, s) => {
-        if (s >= hiddenCount || f < 0) return false;
-        const pc = (engine.tuningPc[s] + f) % 12;
-        return pc === rootPc || s === firstSounding;
-      });
-
       return {
-        hiddenCount,
-        effectiveFrets,
-        effectiveFingers,
-        effectiveBarre,
-        maskedRootOrBass
+        ...voicing,
+        frets: scopedFrets,
+        fingers: scopedFingers,
+        notes: scopedNotes,
+        barre: scopedBarre
       };
     }
 
-    function getVoicingBundle() {
-      if (typeof engine.resolveVoicings === "function") {
-        return engine.resolveVoicings(state.root, state.qualityObj.q, { count: 5 });
-      }
-      const generated = engine.generateVoicings(state.root, state.qualityObj.q, { count: 5 })
-        .map((v, idx) => ({
-          ...v,
-          id: `gen-${state.root}-${state.qualityObj.q || "maj"}-${idx}`,
-          source: "generated",
-          pageRef: "Generated (Unverified)"
-        }));
-      return { voicings: generated, isBookComplete: false, bookCount: 0 };
-    }
-
-    function pickProgressionIndex(voicings, currentIdx) {
-      if (!voicings.length) return 0;
-      const byArchetype = voicings.findIndex(v => v.archetype === state.preferredArchetype);
-      if (byArchetype >= 0) return byArchetype;
-      return Math.min(currentIdx, voicings.length - 1);
+    function getVoicings() {
+      const raw = engine.generateVoicings(state.root, state.qualityObj.q, {
+        count: 5,
+        stringCount: state.strumStrings
+      });
+      return raw.map(v => scopeVoicingToStrings(v, state.strumStrings));
     }
 
     function toneColor(pc, rootPc) {
@@ -271,8 +239,7 @@
     }
 
     function buildBoxSvgMarkup(voicing, { isActive = false } = {}) {
-      const { hiddenCount, effectiveFrets, effectiveFingers, effectiveBarre } =
-        getScopedView(voicing, state.strumStrings);
+      const hiddenCount = state.strumStrings && state.strumStrings < 6 ? 6 - state.strumStrings : 0;
       const baseFret = voicing.baseFret;
       const padX = 28, padY = 34, cols = 5, rows = 5, gapX = 34, gapY = 33;
       let out = `<line x1="${padX}" y1="${padY}" x2="${padX + cols * gapX}" y2="${padY}" stroke="${baseFret === 1 ? "var(--nut-color)" : "var(--fret-line)"}" stroke-width="${baseFret === 1 ? 5 : 2}" />`;
@@ -280,30 +247,27 @@
         out += `<line x1="${padX}" y1="${padY + r * gapY}" x2="${padX + cols * gapX}" y2="${padY + r * gapY}" stroke="var(--border)" stroke-width="1.5" />`;
       }
       for (let c = 0; c <= cols; c++) {
-        const strOpacity = c < hiddenCount ? 0.22 : 1;
+        const strOpacity = c < hiddenCount ? 0.25 : 1;
         out += `<line x1="${padX + c * gapX}" y1="${padY}" x2="${padX + c * gapX}" y2="${padY + rows * gapY}" stroke="var(--fret-line)" stroke-width="1.5" opacity="${strOpacity}" />`;
       }
 
-      if (effectiveBarre) {
-        const row = effectiveBarre.fret - baseFret + 1;
+      if (voicing.barre) {
+        const row = voicing.barre.fret - baseFret + 1;
         if (row >= 1 && row <= rows) {
-          const x1 = padX + effectiveBarre.fromString * gapX - 11;
-          const x2 = padX + effectiveBarre.toString * gapX + 11;
+          const x1 = padX + voicing.barre.fromString * gapX - 11;
+          const x2 = padX + voicing.barre.toString * gapX + 11;
           const cy = padY + (row - 0.5) * gapY;
           out += `<rect x="${x1}" y="${cy - 11}" width="${x2 - x1}" height="22" rx="11" fill="rgba(255,214,10,0.22)" stroke="var(--ext)" stroke-width="1.5" />`;
         }
       }
 
-      effectiveFrets.forEach((f, s) => {
+      voicing.frets.forEach((f, s) => {
         const x = padX + s * gapX;
         const dimmed = s < hiddenCount;
-        const bookFret = voicing.frets[s];
-        if (dimmed && bookFret >= 0) {
-          out += `<text x="${x}" y="20" text-anchor="middle" fill="var(--muted)" font-size="11" opacity="0.45">·</text>`;
-        } else if (f < 0) {
-          out += `<text x="${x}" y="20" text-anchor="middle" fill="var(--muted)" font-size="13">X</text>`;
+        if (f < 0) {
+          out += `<text x="${x}" y="20" text-anchor="middle" fill="var(--muted)" font-size="13" opacity="${dimmed ? 0.35 : 1}">X</text>`;
         } else if (f === 0) {
-          out += `<circle cx="${x}" cy="16" r="5" fill="none" stroke="var(--nut-color)" stroke-width="1.8" />`;
+          out += `<circle cx="${x}" cy="16" r="5" fill="none" stroke="var(--nut-color)" stroke-width="1.8" opacity="${dimmed ? 0.35 : 1}" />`;
         } else {
           const row = f - baseFret + 1;
           if (row >= 1 && row <= rows) {
@@ -311,14 +275,14 @@
             const fill = toneColor(pc, ROOT_PC[state.root]);
             const cy = padY + (row - 0.5) * gapY;
             const label = !isActive
-              ? (effectiveFingers[s] || f)
+              ? (voicing.fingers[s] || f)
               : state.overlay === "fingers"
-                ? (effectiveFingers[s] || "")
+                ? (voicing.fingers[s] || "")
                 : state.overlay === "intervals"
                   ? (state.qualityObj.labels[(pc - ROOT_PC[state.root] + 12) % 12] || PC_NAMES[pc])
                   : PC_NAMES[pc];
-            out += `<circle cx="${x}" cy="${cy}" r="11" fill="${fill}" />`;
-            out += `<text x="${x}" y="${cy + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="700">${label}</text>`;
+            out += `<circle cx="${x}" cy="${cy}" r="11" fill="${fill}" opacity="${dimmed ? 0.25 : 1}" />`;
+            out += `<text x="${x}" y="${cy + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="700" opacity="${dimmed ? 0.35 : 1}">${label}</text>`;
           }
         }
       });
@@ -333,12 +297,7 @@
         b.type = "button";
         b.textContent = r;
         if (r === state.root) b.classList.add("active");
-        b.onclick = () => {
-          state.root = r;
-          const { voicings } = getVoicingBundle();
-          state.voicingIdx = pickProgressionIndex(voicings, state.voicingIdx);
-          render();
-        };
+        b.onclick = () => { state.root = r; render(); };
         rootsEl.appendChild(b);
       });
 
@@ -360,12 +319,7 @@
           b.type = "button";
           b.textContent = state.root + item.q;
           if (item.q === state.qualityObj.q) b.classList.add("active");
-          b.onclick = () => {
-            state.qualityObj = item;
-            const { voicings } = getVoicingBundle();
-            state.voicingIdx = pickProgressionIndex(voicings, state.voicingIdx);
-            render();
-          };
+          b.onclick = () => { state.qualityObj = item; state.voicingIdx = 0; render(); };
           pills.appendChild(b);
         });
         wrap.appendChild(pills);
@@ -379,39 +333,33 @@
 
       voicings.forEach((v, idx) => {
         const isActive = idx === state.voicingIdx;
-        const { effectiveFrets, maskedRootOrBass } = getScopedView(v, state.strumStrings);
-        const soundingCount = effectiveFrets.filter(f => f >= 0).length;
+        const soundingCount = v.frets.filter(f => f >= 0).length;
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = `voicing-frame${isActive ? " active" : ""}`;
         btn.setAttribute("aria-pressed", String(isActive));
 
-        const bookSummary = v.frets.map(f => (f < 0 ? "x" : String(f))).join("-");
-        const tag = v.source === "book" ? `Book · ${v.pageRef}` : "Generated";
+        const fretSummary = v.frets.map(f => (f < 0 ? "x" : String(f))).join("-");
         btn.innerHTML = `
           <div class="frame-head">
             <span>${v.category} · ${soundingCount}-str</span>
-            ${isActive ? `<span class="frame-badge">${tag}</span>` : `<span>${v.source === "book" ? "Book" : "Gen"}</span>`}
+            ${isActive ? `<span class="frame-badge">Selected</span>` : `<span>${v.baseFret === 1 ? "Nut" : `${v.baseFret}fr`}</span>`}
           </div>
           <svg viewBox="0 0 230 225">${buildBoxSvgMarkup(v, { isActive })}</svg>
           <div class="frame-meta">
-            <span>${bookSummary}${maskedRootOrBass ? " (scoped)" : ""}</span>
+            <span>${fretSummary}</span>
             <span>${v.baseFret === 1 ? "Nut" : `${v.baseFret}fr`}</span>
           </div>
         `;
 
-        btn.onclick = () => {
-          state.voicingIdx = idx;
-          state.preferredArchetype = v.archetype || v.category;
-          render();
-        };
+        btn.onclick = () => { state.voicingIdx = idx; render(); };
         strip.appendChild(btn);
       });
     }
 
     function renderFretboard(voicing) {
       const svg = document.getElementById("fretboard");
-      const { hiddenCount, effectiveFrets, effectiveFingers } = getScopedView(voicing, state.strumStrings);
+      const hiddenCount = state.strumStrings && state.strumStrings < 6 ? 6 - state.strumStrings : 0;
       const fretsCount = 15;
       const startX = 64, endX = 956, topY = 34, bottomY = 214;
       const fretW = (endX - startX) / fretsCount;
@@ -439,14 +387,12 @@
         const y = topY + visualRow * strGap;
         const dimmed = s < hiddenCount;
         out += `<line x1="${startX}" y1="${y}" x2="${endX}" y2="${y}" stroke="var(--muted)" stroke-opacity="${dimmed ? 0.22 : 0.7}" stroke-width="${1 + s * 0.35}" />`;
-        const f = effectiveFrets[s];
-        if (dimmed) {
-          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="var(--muted)" font-size="11" opacity="0.45">·</text>`;
-        } else if (f < 0) {
-          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="700">X</text>`;
+        const f = voicing.frets[s];
+        if (f < 0) {
+          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="700" opacity="${dimmed ? 0.35 : 1}">X</text>`;
         } else if (f === 0) {
           const pc = engine.tuningPc[s];
-          out += `<circle cx="38" cy="${y}" r="11" fill="${toneColor(pc, rootPc)}" />`;
+          out += `<circle cx="38" cy="${y}" r="11" fill="${toneColor(pc, rootPc)}" opacity="${dimmed ? 0.25 : 1}" />`;
           out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="700">${PC_NAMES[pc]}</text>`;
         }
       }
@@ -454,10 +400,10 @@
         const visualRow = 5 - s;
         const y = topY + visualRow * strGap;
         const dimmed = s < hiddenCount;
-        const activeFret = effectiveFrets[s];
+        const activeFret = voicing.frets[s];
         for (let f = 1; f <= fretsCount; f++) {
           const pc = (engine.tuningPc[s] + f) % 12;
-          const isSelected = !dimmed && activeFret === f;
+          const isSelected = activeFret === f;
           if (!isSelected && !(state.showAllTones && spec.targetPcs.has(pc))) continue;
           const x = startX + (f - 0.5) * fretW;
           const rel = (pc - rootPc + 12) % 12;
@@ -465,75 +411,57 @@
           const opacity = dimmed ? 0.14 : (isSelected ? 1 : 0.28);
           let label = PC_NAMES[pc];
           if (state.overlay === "intervals") label = state.qualityObj.labels[rel] || PC_NAMES[pc];
-          if (state.overlay === "fingers") label = isSelected && effectiveFingers[s] ? effectiveFingers[s] : PC_NAMES[pc];
-          out += `<circle cx="${x}" cy="${y}" r="12" fill="${fill}" opacity="${opacity}" stroke="${isSelected ? "#fff" : "none"}" stroke-width="1.5" />`;
+          if (state.overlay === "fingers") label = isSelected && voicing.fingers[s] ? voicing.fingers[s] : PC_NAMES[pc];
+          out += `<circle cx="${x}" cy="${y}" r="12" fill="${fill}" opacity="${opacity}" stroke="${isSelected && !dimmed ? "#fff" : "none"}" stroke-width="1.5" />`;
           out += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="800" opacity="${dimmed ? 0.35 : (isSelected ? 1 : 0.9)}">${label}</text>`;
         }
       }
       svg.innerHTML = out;
     }
 
-    async function strum(voicing) {
+    function strum(voicing) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       audioCtx ??= new Ctx();
-      if (audioCtx.state === "suspended") await audioCtx.resume();
+      if (audioCtx.state === "suspended") audioCtx.resume();
 
-      const { effectiveFrets } = getScopedView(voicing, state.strumStrings);
       const stepSec = (STRUM_DELAY_MS[state.strumSpeed] ?? 55) / 1000;
-      const playableIndices = effectiveFrets
+      const playableIndices = voicing.frets
         .map((f, s) => (f >= 0 ? s : -1))
         .filter(s => s >= 0);
 
       playableIndices.forEach((s, i) => {
-        const midi = OPEN_MIDI[s] + effectiveFrets[s];
+        const midi = OPEN_MIDI[s] + voicing.frets[s];
         const freq = 440 * Math.pow(2, (midi - 69) / 12);
         const t = audioCtx.currentTime + i * stepSec;
         const osc = audioCtx.createOscillator();
-        const filter = audioCtx.createBiquadFilter();
         const gain = audioCtx.createGain();
         osc.type = "triangle";
         osc.frequency.setValueAtTime(freq, t);
-        filter.type = "lowpass";
-        filter.frequency.setValueAtTime(Math.min(4200, freq * 5), t);
         gain.gain.setValueAtTime(0.001, t);
         gain.gain.exponentialRampToValueAtTime(0.14, t + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0008, t + 1.1);
-        osc.connect(filter).connect(gain).connect(audioCtx.destination);
+        osc.connect(gain).connect(audioCtx.destination);
         osc.start(t);
         osc.stop(t + 1.15);
       });
     }
 
     function render() {
-      try {
-        applyTheme();
-        renderSidebar();
-        const { voicings, isBookComplete, bookCount } = getVoicingBundle();
-        if (state.voicingIdx >= voicings.length) state.voicingIdx = 0;
-        const current = voicings[state.voicingIdx] || voicings[0];
-        const spec = engine.spellChord(state.root, state.qualityObj.q);
-        const missingNote = current?.missingRequired?.length ? ` · missing: ${current.missingRequired.join(", ")}` : "";
-        const scopeNote = state.strumStrings && state.strumStrings < 6 ? ` · ${state.strumStrings}-str view` : "";
+      applyTheme();
+      renderSidebar();
+      const voicings = getVoicings();
+      if (state.voicingIdx >= voicings.length) state.voicingIdx = 0;
+      const current = voicings[state.voicingIdx] || voicings[0];
+      const spec = engine.spellChord(state.root, state.qualityObj.q);
+      const missingNote = current?.missingRequired?.length ? ` · missing: ${current.missingRequired.join(", ")}` : "";
 
-        const badge = document.getElementById("source-badge");
-        if (current?.source === "book") {
-          badge.textContent = isBookComplete ? `Book · ${current.pageRef}` : `Book (${bookCount}/5) + Gen`;
-          badge.classList.toggle("unverified", !isBookComplete);
-        } else {
-          badge.textContent = "Generated · Unverified";
-          badge.classList.add("unverified");
-        }
+      document.getElementById("chord-title").textContent = `${spec.symbol} · ${state.root} ${state.qualityObj.name}`;
+      document.getElementById("chord-formula").textContent = `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}`;
+      renderScaleRow(spec);
 
-        document.getElementById("chord-title").textContent = `${spec.symbol} · ${state.root} ${state.qualityObj.name}`;
-        document.getElementById("chord-formula").textContent = `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}${scopeNote}`;
-        renderScaleRow(spec);
-
-        if (current) {
-          renderVoicingFrames(voicings);
-          renderFretboard(current);
-        }
-      } catch (err) {
-        showBootError(err);
+      if (current) {
+        renderVoicingFrames(voicings);
+        renderFretboard(current);
       }
     }
 
@@ -547,6 +475,7 @@
       const btn = e.target.closest("button[data-strings]");
       if (!btn) return;
       state.strumStrings = Number(btn.dataset.strings);
+      state.voicingIdx = 0;
       saveSettings();
       render();
     });
@@ -575,7 +504,7 @@
       render();
     });
     document.getElementById("strum-btn").addEventListener("click", () => {
-      const { voicings } = getVoicingBundle();
+      const voicings = getVoicings();
       if (voicings[state.voicingIdx]) strum(voicings[state.voicingIdx]);
     });
     document.getElementById("toggle-menu").addEventListener("click", e => {

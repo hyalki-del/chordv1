@@ -191,40 +191,6 @@ button.active {
   gap: 12px;
 }
 
-.title-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.source-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  border: 1px solid rgba(48, 209, 88, 0.45);
-  background: rgba(48, 209, 88, 0.14);
-  color: var(--third);
-}
-
-.source-badge.unverified {
-  border-color: rgba(255, 214, 10, 0.48);
-  background: rgba(255, 214, 10, 0.14);
-  color: var(--ext);
-}
-
-.boot-error {
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--root);
-  background: rgba(255, 107, 74, 0.14);
-  color: var(--text);
-  font-size: 13px;
-}
-
 .subtitle {
   color: var(--muted);
   font-size: 14px;
