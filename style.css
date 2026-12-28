@@ -249,6 +249,27 @@ button.active {
   align-items: center;
 }
 
+.notebook-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.notebook-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
 .card {
   background: var(--panel);
   backdrop-filter: blur(20px) saturate(150%);
@@ -276,6 +297,7 @@ button.active {
 }
 
 .voicing-frame {
+  position: relative;
   background: var(--panel);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
@@ -306,6 +328,38 @@ button.active {
   background: linear-gradient(180deg, var(--select-glow), var(--panel) 45%);
 }
 
+.frame-add-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  line-height: 1;
+  background: var(--elevated);
+  border: 1px solid var(--select-border);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.frame-add-btn:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.frame-add-btn.added {
+  background: var(--third);
+  border-color: transparent;
+  color: #0b0c0f;
+  font-weight: 700;
+}
+
 .frame-head {
   display: flex;
   justify-content: space-between;
@@ -319,6 +373,7 @@ button.active {
 .voicing-frame.active .frame-head {
   font-size: 13px;
   color: var(--text);
+  padding-right: 34px;
 }
 
 .frame-badge {
@@ -376,6 +431,11 @@ svg {
   gap: 16px;
 }
 
+.modal--wide {
+  width: min(760px, 100%);
+  max-height: 85vh;
+}
+
 .modal-header {
   display: flex;
   justify-content: space-between;
@@ -431,6 +491,57 @@ svg {
   background: var(--accent);
   color: var(--accent-ink);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.notebook-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+
+.notebook-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.notebook-item {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notebook-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.notebook-item-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.notebook-item-actions button {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.notebook-empty {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 18px 4px;
 }
 
 @media (max-width: 1050px) {
