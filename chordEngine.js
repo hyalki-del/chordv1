@@ -66,6 +66,79 @@ export const QUALITIES = [
   { q: "dim7",     cat: "Aug & Dim", name: "Diminished 7th",          intervals: [0, 3, 6, 9],           labels: { 0: "R", 3: "b3", 6: "b5", 9: "bb7" } }
 ];
 
+// Book-verified voicings (Hal Leonard Picture Chord Encyclopedia, ISBN 0-7935-8491-4).
+// Seeded only where clearly verified in the attached PDF; extend incrementally per key/quality.
+export const BOOK_VOICINGS = {
+  "C:": [
+    {
+      frets: [-1, 3, 2, 0, 1, 0],
+      fingers: [0, 3, 2, 0, 1, 0],
+      barre: null,
+      baseFret: 1,
+      archetype: "Open",
+      pageRef: "p. 1"
+    },
+    {
+      frets: [-1, 3, 5, 5, 5, 3],
+      fingers: [0, 1, 3, 3, 3, 1],
+      barre: { fret: 3, fromString: 1, toString: 5 },
+      baseFret: 3,
+      archetype: "Barre",
+      pageRef: "p. 1"
+    },
+    {
+      frets: [8, 10, 10, 9, 8, 8],
+      fingers: [1, 3, 4, 2, 1, 1],
+      barre: { fret: 8, fromString: 0, toString: 5 },
+      baseFret: 8,
+      archetype: "Barre",
+      pageRef: "p. 1"
+    },
+    {
+      frets: [8, 10, -1, -1, -1, -1],
+      fingers: [1, 3, 0, 0, 0, 0],
+      barre: null,
+      baseFret: 8,
+      archetype: "Broken-Set",
+      pageRef: "p. 1"
+    },
+    {
+      frets: [-1, -1, 10, 12, 13, 12],
+      fingers: [0, 0, 1, 2, 4, 3],
+      barre: null,
+      baseFret: 10,
+      archetype: "Adjacent-Set",
+      pageRef: "p. 1"
+    }
+  ],
+  "C:5": [
+    {
+      frets: [-1, 3, 5, -1, -1, -1],
+      fingers: [0, 1, 3, 0, 0, 0],
+      barre: null,
+      baseFret: 3,
+      archetype: "Broken-Set",
+      pageRef: "p. 1"
+    },
+    {
+      frets: [8, 10, -1, -1, -1, -1],
+      fingers: [1, 3, 0, 0, 0, 0],
+      barre: null,
+      baseFret: 8,
+      archetype: "Broken-Set",
+      pageRef: "p. 1"
+    },
+    {
+      frets: [-1, -1, 10, 12, -1, -1],
+      fingers: [0, 0, 1, 3, 0, 0],
+      barre: null,
+      baseFret: 10,
+      archetype: "Adjacent-Set",
+      pageRef: "p. 1"
+    }
+  ]
+};
+
 const SEED_SHAPES = {
   "": [
     { anchorString: 0, frets: [0, 2, 2, 1, 0, 0] },
@@ -114,6 +187,7 @@ export class ChordEngine {
     this.tuningMidi = [...tuningMidi];
     this.tuningPc = this.tuningMidi.map(m => ((m % 12) + 12) % 12);
     this.qualityMap = new Map(QUALITIES.map(item => [item.q, item]));
+    this.isStandardTuning = this.tuningMidi.every((m, i) => m === STANDARD_TUNING_MIDI[i]);
   }
 
   getQuality(q) {
@@ -123,7 +197,8 @@ export class ChordEngine {
   spellChord(root, q) {
     const rootPc = ROOT_PC[root] ?? 0;
     const quality = this.getQuality(q);
-    const useFlats = root.includes("b") || root === "F" || q.includes("b") || q === "dim" || q === "dim7";
+    // Root drives enharmonic spelling so C#dim stays C# (not Db).
+    const useFlats = root.includes("b") || root === "F";
     const names = useFlats ? PC_FLAT : PC_SHARP;
     const targetPcs = new Set(quality.intervals.map(i => (rootPc + i) % 12));
 
@@ -136,6 +211,52 @@ export class ChordEngine {
       pcNames: names,
       notes: quality.intervals.map(i => names[(rootPc + i) % 12])
     };
+  }
+
+  getBookVoicings(root, q) {
+    if (!this.isStandardTuning) return [];
+    const quality = this.getQuality(q);
+    const entries = BOOK_VOICINGS[`${root}:${quality.q}`] || [];
+    const spec = this.spellChord(root, q);
+    const requiredRel = this.getRequiredIntervals(spec.quality);
+
+    return entries.map((entry, idx) => {
+      const sounding = [];
+      for (let s = 0; s < 6; s++) {
+        const f = entry.frets[s];
+        if (f >= 0) {
+          const pc = (this.tuningPc[s] + f) % 12;
+          const rel = (pc - spec.rootPc + 12) % 12;
+          sounding.push({ s, f, pc, rel, midi: this.tuningMidi[s] + f });
+        }
+      }
+      const frettedNotes = sounding.filter(n => n.f > 0);
+      const minFret = frettedNotes.length ? Math.min(...frettedNotes.map(n => n.f)) : 0;
+      const maxFret = frettedNotes.length ? Math.max(...frettedNotes.map(n => n.f)) : 0;
+      const presentRel = new Set(sounding.map(n => n.rel));
+      const missingRequired = [...requiredRel]
+        .filter(r => !presentRel.has(r))
+        .map(r => spec.quality.labels[r] || String(r));
+
+      return {
+        id: `book-${root}-${quality.q || "maj"}-${idx}`,
+        source: "book",
+        pageRef: entry.pageRef || "Book",
+        frets: [...entry.frets],
+        fingers: [...entry.fingers],
+        barre: entry.barre ? { ...entry.barre } : null,
+        baseFret: entry.baseFret ?? (minFret <= 2 ? 1 : minFret),
+        minFret,
+        maxFret,
+        category: entry.archetype || "Book",
+        archetype: entry.archetype || "Book",
+        score: 1000 - idx,
+        missingRequired,
+        notes: entry.frets.map((f, s) =>
+          f < 0 ? "X" : spec.pcNames[(this.tuningPc[s] + f) % 12]
+        )
+      };
+    });
   }
 
   getRequiredIntervals(quality) {
@@ -211,6 +332,30 @@ export class ChordEngine {
       if (unique.length >= count) break;
     }
     return unique;
+  }
+
+  resolveVoicings(root, q, options = {}) {
+    const count = options.count ?? 5;
+    const book = this.getBookVoicings(root, q);
+    if (book.length >= count) {
+      return { voicings: book.slice(0, count), isBookComplete: true, bookCount: book.length };
+    }
+
+    const generated = this.generateVoicings(root, q, {
+      ...options,
+      count: Math.max(0, count - book.length)
+    }).map((v, idx) => ({
+      ...v,
+      id: `gen-${root}-${q || "maj"}-${idx}`,
+      source: "generated",
+      pageRef: "Generated (Unverified)"
+    }));
+
+    return {
+      voicings: [...book, ...generated],
+      isBookComplete: false,
+      bookCount: book.length
+    };
   }
 
   searchWindow(spec, requiredRel, winStart, winEnd, maxFret, allowInversion, stringCount = 0) {
@@ -338,6 +483,7 @@ export class ChordEngine {
       minFret,
       maxFret,
       category,
+      archetype: category,
       score: candidate.score,
       missingRequired,
       notes: candidate.frets.map((f, s) =>
