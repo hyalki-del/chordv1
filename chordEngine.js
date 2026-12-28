@@ -120,17 +120,35 @@ export class ChordEngine {
     return this.qualityMap.get(q) || QUALITIES[0];
   }
 
-  spellChord(root, q) {
+  parseBassRoot(bass) {
+    if (!bass || typeof bass !== "string") return null;
+    const cleaned = bass.trim().replace(/^\/+/, "");
+    return Object.prototype.hasOwnProperty.call(ROOT_PC, cleaned) ? cleaned : null;
+  }
+
+  spellChord(root, q, bass = null) {
     const rootPc = ROOT_PC[root] ?? 0;
     const quality = this.getQuality(q);
-    const useFlats = root.includes("b") || root === "F" || q.includes("b") || q === "dim" || q === "dim7";
+    const bassRoot = this.parseBassRoot(bass);
+    const bassPc = bassRoot ? ROOT_PC[bassRoot] : null;
+    const useFlats =
+      root.includes("b") ||
+      (bassRoot && bassRoot.includes("b")) ||
+      root === "F" ||
+      bassRoot === "F" ||
+      q.includes("b") ||
+      q === "dim" ||
+      q === "dim7";
     const names = useFlats ? PC_FLAT : PC_SHARP;
     const targetPcs = new Set(quality.intervals.map(i => (rootPc + i) % 12));
+    if (bassPc !== null) targetPcs.add(bassPc);
 
     return {
-      symbol: `${root}${quality.q}`,
+      symbol: `${root}${quality.q}${bassRoot ? `/${bassRoot}` : ""}`,
       root,
       rootPc,
+      bass: bassRoot,
+      bassPc,
       quality,
       targetPcs,
       pcNames: names,
@@ -151,6 +169,7 @@ export class ChordEngine {
   buildSeedCandidates(spec, requiredRel, maxFret, allowInversion, stringCount = 0) {
     const shapes = SEED_SHAPES[spec.quality.q] || [];
     const seeded = [];
+    const effectiveAllowInversion = allowInversion || spec.bassPc !== null;
 
     for (const shape of shapes) {
       const s = shape.anchorString;
@@ -167,7 +186,7 @@ export class ChordEngine {
         const transposed = shape.frets.map(f => (f < 0 ? -1 : f + shift));
         if (transposed.some(f => f > maxFret)) continue;
 
-        const scored = this.scoreVoicing(transposed, spec, requiredRel, allowInversion, stringCount);
+        const scored = this.scoreVoicing(transposed, spec, requiredRel, effectiveAllowInversion, stringCount);
         if (scored) {
           seeded.push({ ...scored, score: scored.score + 6 });
         }
@@ -177,9 +196,10 @@ export class ChordEngine {
     return seeded;
   }
 
-  generateVoicings(root, q, { maxFret = 15, count = 5, allowInversion = false, stringCount = 0 } = {}) {
-    const spec = this.spellChord(root, q);
+  generateVoicings(root, q, { maxFret = 15, count = 5, allowInversion = false, stringCount = 0, bass = null } = {}) {
+    const spec = this.spellChord(root, q, bass);
     const requiredRel = this.getRequiredIntervals(spec.quality);
+    const effectiveAllowInversion = allowInversion || spec.bassPc !== null;
     const windows = [
       [0, 4],
       [3, 7],
@@ -188,9 +208,9 @@ export class ChordEngine {
       [10, maxFret]
     ];
 
-    const candidates = this.buildSeedCandidates(spec, requiredRel, maxFret, allowInversion, stringCount);
+    const candidates = this.buildSeedCandidates(spec, requiredRel, maxFret, effectiveAllowInversion, stringCount);
     for (const [winStart, winEnd] of windows) {
-      const best = this.searchWindow(spec, requiredRel, winStart, winEnd, maxFret, allowInversion, stringCount);
+      const best = this.searchWindow(spec, requiredRel, winStart, winEnd, maxFret, effectiveAllowInversion, stringCount);
       if (best) candidates.push(best);
     }
 
@@ -278,8 +298,13 @@ export class ChordEngine {
     if (presentPcs.has(spec.rootPc)) score += 8;
 
     const bass = sounding[0];
-    if (bass.pc === spec.rootPc) score += 10;
-    else if (!allowInversion) score -= 12;
+    if (spec.bassPc !== null) {
+      score += bass.pc === spec.bassPc ? 24 : -28;
+    } else if (bass.pc === spec.rootPc) {
+      score += 10;
+    } else if (!allowInversion) {
+      score -= 12;
+    }
 
     for (const r of requiredRel) {
       score += presentRel.has(r) ? 7 : -14;
@@ -330,6 +355,10 @@ export class ChordEngine {
       barre ? "Barre" :
       candidate.sounding.length <= 4 ? "Shell / Adjacent" : "Voicing";
 
+    const bassNote = candidate.sounding[0];
+    const bassPcName = spec.pcNames[bassNote.pc];
+    const slashMatch = spec.bassPc === null ? true : bassNote.pc === spec.bassPc;
+
     return {
       frets: candidate.frets,
       fingers,
@@ -340,9 +369,12 @@ export class ChordEngine {
       category,
       score: candidate.score,
       missingRequired,
+      bassNote: bassPcName,
+      slashMatch,
       notes: candidate.frets.map((f, s) =>
         f < 0 ? "X" : spec.pcNames[(this.tuningPc[s] + f) % 12]
       )
     };
   }
 }
+```[cite: 1]
