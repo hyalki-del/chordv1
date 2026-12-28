@@ -377,4 +377,9 @@ export class ChordEngine {
     };
   }
 }
+```[cite: 1, 5]
 
+### Quick Verify
+
+* Run `node --check chordEngine.js` before committing/deploying.
+* If `chordEngine_2.js` still throws in the exact same browser/deploy setup, the issue is outside the JS file (stale deploy/cache, GitHub Pages build/upload step, or an editor/save quirk).
