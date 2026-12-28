@@ -1,6 +1,5 @@
 // chordEngine.js
 // Book-first guitar chord engine for Hal Leonard's Picture Chord Encyclopedia (ISBN 0-7935-8491-4).
-// Keeps verified book voicings separate from procedural fallbacks (Generated · Unverified).
 
 export const STANDARD_TUNING = Object.freeze(["E2", "A2", "D3", "G3", "B3", "E4"]);
 export const STANDARD_TUNING_PC = Object.freeze([4, 9, 2, 7, 11, 4]); // E, A, D, G, B, E
@@ -72,9 +71,6 @@ const ROOT_TO_PC = {
   "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11
 };
 
-// Book-verified voicings only (keyed by "<root>:<quality>").
-// Note: The earlier draft's [-1, 3, 5, 5, 5, 3] entry was omitted pending re-check against
-// standard tuning E2-A2-D3-G3-B3-E4 and the raster frame.
 export const BOOK_VOICINGS = Object.freeze({
   "C:": [
     { frets: [-1, 3, 2, 0, 1, 0], fingers: [0, 3, 2, 0, 1, 0], baseFret: 1, archetype: "Open", pageRef: "p. 1", tuning: "standard" },
@@ -92,7 +88,8 @@ export const BOOK_VOICINGS = Object.freeze({
 const QUALITY_MAP = new Map(QUALITIES.map((q) => [q.id, q]));
 
 export function getQuality(qualityId) {
-  return QUALITY_MAP.get(qualityId) ?? QUALITY_MAP.get("");
+  const key = typeof qualityId === "string" ? qualityId : "";
+  return QUALITY_MAP.get(key) ?? QUALITY_MAP.get("");
 }
 
 export function rootPitchClass(root) {
@@ -100,8 +97,9 @@ export function rootPitchClass(root) {
 }
 
 export function shouldUseFlats(root, qualityId = "") {
+  const qId = typeof qualityId === "string" ? qualityId : "";
   if (typeof root === "string" && (root.includes("b") || root === "F")) return true;
-  if (qualityId.includes("b") || qualityId === "dim7") return true;
+  if (qId.includes("b") || qId === "dim7") return true;
   return false;
 }
 
@@ -162,9 +160,10 @@ function inferBaseFret(frets) {
 }
 
 export function enrichVoicing(voicing, root, qualityId, source, tuning = "standard") {
-  const frets = Array.isArray(voicing.frets) ? [...voicing.frets] : [-1, -1, -1, -1, -1, -1];
-  const baseFret = voicing.baseFret ?? inferBaseFret(frets);
-  const fingers = Array.isArray(voicing.fingers) && voicing.fingers.length === 6
+  const rawFrets = Array.isArray(voicing?.frets) ? voicing.frets : [];
+  const frets = rawFrets.length === 6 ? [...rawFrets] : [-1, -1, -1, -1, -1, -1];
+  const baseFret = Number.isFinite(voicing?.baseFret) ? voicing.baseFret : inferBaseFret(frets);
+  const fingers = Array.isArray(voicing?.fingers) && voicing.fingers.length === 6
     ? [...voicing.fingers]
     : estimateFingers(frets, baseFret);
 
@@ -176,12 +175,12 @@ export function enrichVoicing(voicing, root, qualityId, source, tuning = "standa
     frets,
     fingers,
     baseFret,
-    barres: Array.isArray(voicing.barres) ? voicing.barres : [],
+    barres: Array.isArray(voicing?.barres) ? voicing.barres : [],
     tuning,
     source,
     sourceLabel: isBook ? "Book" : "Generated · Unverified",
     verified: isBook,
-    pageRef: isBook ? (voicing.pageRef ?? null) : null,
+    pageRef: isBook ? (voicing?.pageRef ?? null) : null,
     audit
   };
 }
@@ -193,68 +192,76 @@ export class ChordEngine {
 
   getBookVoicings(root, qualityId, tuning = "standard") {
     if (tuning !== "standard") return [];
-    const key = `${root}:${qualityId}`;
+    const qId = typeof qualityId === "string" ? qualityId : "";
+    const key = `${root}:${qId}`;
     const raw = this.bookVoicings[key];
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((entry) => entry && (entry.tuning ?? "standard") === "standard")
-      .map((entry) => enrichVoicing(entry, root, qualityId, "book", "standard"));
+      .map((entry) => enrichVoicing(entry, root, qId, "book", "standard"));
   }
 
   generateFallbackVoicings(root, qualityId, count = 5, tuning = "standard") {
+    if (tuning !== "standard") return [];
     const q = getQuality(qualityId);
     const rootPc = rootPitchClass(root);
     const targetPcs = new Set(q.intervals.map((iv) => (rootPc + iv) % 12));
     const results = [];
 
-    // Deterministic, span-bounded candidate search for standard tuning.
-    for (let anchor = 1; anchor <= 12 && results.length < count; anchor++) {
-      const frets = STANDARD_TUNING_PC.map((openPc, strIdx) => {
-        if (strIdx === 0 && q.intervals.length > 3) return -1;
-        for (let offset = 0; offset <= 4; offset++) {
-          const fret = anchor - 1 + offset;
-          if (fret < 0 || fret > 17) continue;
-          const pc = (openPc + fret) % 12;
-          if (targetPcs.has(pc)) return fret;
-        }
-        return -1;
-      });
+    // Pass 1: root-bass shapes; Pass 2: any valid inversion if needed to reach count.
+    for (const requireRootBass of [true, false]) {
+      for (let anchor = 1; anchor <= 12 && results.length < count; anchor++) {
+        const frets = STANDARD_TUNING_PC.map((openPc, strIdx) => {
+          if (strIdx === 0 && q.intervals.length > 3 && requireRootBass) return -1;
+          for (let offset = 0; offset <= 4; offset++) {
+            const fret = anchor - 1 + offset;
+            if (fret < 0 || fret > 17) continue;
+            const pc = (openPc + fret) % 12;
+            if (targetPcs.has(pc)) return fret;
+          }
+          return -1;
+        });
 
-      const sounding = frets.filter((f) => f >= 0);
-      if (sounding.length < Math.min(3, q.intervals.length)) continue;
-      const bassPc = (STANDARD_TUNING_PC[frets.findIndex((f) => f >= 0)] + sounding[0]) % 12;
-      if (bassPc !== rootPc && anchor < 6) continue;
+        const bassIdx = frets.findIndex((f) => typeof f === "number" && f >= 0);
+        if (bassIdx < 0) continue;
 
-      const signature = frets.join(",");
-      if (results.some((r) => r.frets.join(",") === signature)) continue;
+        const soundingCount = frets.filter((f) => f >= 0).length;
+        if (soundingCount < Math.min(2, q.intervals.length)) continue;
 
-      results.push(
-        enrichVoicing(
-          { frets, archetype: "Fallback", pageRef: null },
-          root,
-          qualityId,
-          "generated",
-          tuning
-        )
-      );
+        const bassPc = (STANDARD_TUNING_PC[bassIdx] + frets[bassIdx]) % 12;
+        if (requireRootBass && bassPc !== rootPc) continue;
+
+        const signature = frets.join(",");
+        if (results.some((r) => r.frets.join(",") === signature)) continue;
+
+        results.push(
+          enrichVoicing(
+            { frets, archetype: "Fallback", pageRef: null },
+            root,
+            q.id,
+            "generated",
+            tuning
+          )
+        );
+      }
     }
 
     return results;
   }
 
   resolveVoicings(root, qualityId, { maxCount = 5, tuning = "standard" } = {}) {
+    const qId = typeof qualityId === "string" ? qualityId : "";
     const bookEntries =
       typeof this.getBookVoicings === "function"
-        ? this.getBookVoicings(root, qualityId, tuning)
+        ? this.getBookVoicings(root, qId, tuning)
         : [];
 
     const safeBook = Array.isArray(bookEntries) ? bookEntries.slice(0, maxCount) : [];
     const remaining = Math.max(0, maxCount - safeBook.length);
-
     if (remaining === 0) return safeBook;
 
     const existingSignatures = new Set(safeBook.map((v) => v.frets.join(",")));
-    const generated = this.generateFallbackVoicings(root, qualityId, maxCount * 2, tuning)
+    const generated = this.generateFallbackVoicings(root, qId, maxCount * 3, tuning)
       .filter((v) => !existingSignatures.has(v.frets.join(",")))
       .slice(0, remaining);
 
