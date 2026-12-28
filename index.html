@@ -24,15 +24,34 @@
       background: var(--bg);
       color: var(--text);
       display: grid;
-      grid-template-columns: 310px 1fr;
+      grid-template-columns: 1fr 310px;
       min-height: 100vh;
+      transition: grid-template-columns 0.2s ease;
+    }
+    body.menu-collapsed {
+      grid-template-columns: 1fr 0px;
+    }
+    main {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      max-width: 1220px;
+      min-width: 0;
     }
     aside {
       background: var(--panel);
-      border-right: 1px solid var(--border);
+      border-left: 1px solid var(--border);
       padding: 16px;
       overflow-y: auto;
       max-height: 100vh;
+      position: sticky;
+      top: 0;
+    }
+    body.menu-collapsed aside {
+      padding: 0;
+      border-left: 0;
+      overflow: hidden;
     }
     h1 { margin: 0 0 12px; font-size: 18px; }
     input[type="search"], select, button {
@@ -42,8 +61,9 @@
       border-radius: 8px;
       padding: 7px 10px;
       font-size: 13px;
+      cursor: pointer;
     }
-    input[type="search"] { width: 100%; margin-bottom: 12px; }
+    input[type="search"] { width: 100%; margin-bottom: 12px; cursor: text; }
     .roots {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -64,13 +84,6 @@
       border-color: var(--accent);
       font-weight: 700;
     }
-    main {
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-      max-width: 1120px;
-    }
     .header-row {
       display: flex;
       flex-wrap: wrap;
@@ -80,12 +93,6 @@
     }
     .subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .cards {
-      display: grid;
-      grid-template-columns: 260px 1fr;
-      gap: 18px;
-      align-items: start;
-    }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -101,22 +108,55 @@
       color: var(--muted);
     }
     .tabs { display: flex; gap: 6px; }
+    .voicing-strip {
+      display: grid;
+      grid-template-columns: minmax(250px, 310px) repeat(auto-fit, minmax(135px, 1fr));
+      gap: 14px;
+      align-items: stretch;
+    }
+    .mini-voicing {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      opacity: 0.45;
+      transition: opacity 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+    }
+    .mini-voicing:hover {
+      opacity: 0.8;
+      border-color: var(--muted);
+      transform: translateY(-1px);
+    }
+    .mini-voicing.active {
+      opacity: 1;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .mini-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
     svg { width: 100%; height: auto; display: block; }
-    @media (max-width: 860px) {
-      body { grid-template-columns: 1fr; }
-      aside { max-height: none; border-right: 0; border-bottom: 1px solid var(--border); }
-      .cards { grid-template-columns: 1fr; }
+    @media (max-width: 900px) {
+      body, body.menu-collapsed { grid-template-columns: 1fr; }
+      aside {
+        position: static;
+        max-height: 420px;
+        border-left: 0;
+        border-top: 1px solid var(--border);
+      }
+      body.menu-collapsed aside { display: none; }
     }
   </style>
 </head>
 <body>
-  <aside>
-    <h1>Chord Atlas</h1>
-    <input id="search" type="search" placeholder="Filter qualities (e.g. m7b5, 9, dim)..." />
-    <div id="roots" class="roots"></div>
-    <div id="categories"></div>
-  </aside>
-
   <main>
     <div class="header-row">
       <div>
@@ -132,10 +172,11 @@
         </select>
         <button id="toggle-all-tones" type="button">All Tones</button>
         <button id="strum-btn" type="button">Strum</button>
+        <button id="toggle-menu" type="button" aria-expanded="true">Hide Menu</button>
       </div>
     </div>
 
-    <div class="cards">
+    <section class="voicing-strip" aria-label="Chord voicings">
       <div class="card">
         <div class="card-head">
           <span id="voicing-type">Open</span>
@@ -143,16 +184,24 @@
         </div>
         <svg id="box-diagram" viewBox="0 0 230 225"></svg>
       </div>
+      <div id="other-voicings" style="display:contents;"></div>
+    </section>
 
-      <div class="card">
-        <div class="card-head">
-          <span>Full Fretboard (E2–E4)</span>
-          <span>Root · 3rd · 5th · Ext</span>
-        </div>
-        <svg id="fretboard" viewBox="0 0 980 235"></svg>
+    <section class="card">
+      <div class="card-head">
+        <span>Full Fretboard (E2–E4)</span>
+        <span>Root · 3rd · 5th · Ext</span>
       </div>
-    </div>
+      <svg id="fretboard" viewBox="0 0 980 235"></svg>
+    </section>
   </main>
+
+  <aside id="right-menu" aria-label="Chord selector menu">
+    <h1>Chord Atlas</h1>
+    <input id="search" type="search" placeholder="Filter qualities (e.g. m7b5, 9, dim)..." />
+    <div id="roots" class="roots"></div>
+    <div id="categories"></div>
+  </aside>
 
   <script type="module">
     import { ChordEngine, ROOTS, QUALITIES } from "./chordEngine.js";
@@ -177,8 +226,11 @@
       voicingIdx: 0,
       overlay: "notes",
       showAllTones: false,
-      filter: ""
+      filter: "",
+      menuCollapsed: false
     };
+
+    let audioCtx;
 
     function getVoicings() {
       return engine.generateVoicings(state.root, state.qualityObj.q, { count: 5 });
@@ -190,6 +242,48 @@
       if (rel === 4 || rel === 3) return "var(--third)";
       if (rel === 7 || rel === 6 || rel === 8) return "var(--fifth)";
       return "var(--ext)";
+    }
+
+    function buildBoxSvgMarkup(voicing, { compact = false } = {}) {
+      const baseFret = voicing.baseFret;
+      const padX = 28, padY = 34, cols = 5, rows = 5, gapX = 34, gapY = 33;
+      let out = `<line x1="${padX}" y1="${padY}" x2="${padX + cols * gapX}" y2="${padY}" stroke="${baseFret === 1 ? "#e6edf3" : "#484f58"}" stroke-width="${baseFret === 1 ? 5 : 2}" />`;
+      for (let r = 1; r <= rows; r++) {
+        out += `<line x1="${padX}" y1="${padY + r * gapY}" x2="${padX + cols * gapX}" y2="${padY + r * gapY}" stroke="#30363d" stroke-width="1.5" />`;
+      }
+      for (let c = 0; c <= cols; c++) {
+        out += `<line x1="${padX + c * gapX}" y1="${padY}" x2="${padX + c * gapX}" y2="${padY + rows * gapY}" stroke="#484f58" stroke-width="1.5" />`;
+      }
+
+      if (voicing.barre) {
+        const row = voicing.barre.fret - baseFret + 1;
+        if (row >= 1 && row <= rows) {
+          const x1 = padX + voicing.barre.fromString * gapX - 11;
+          const x2 = padX + voicing.barre.toString * gapX + 11;
+          const cy = padY + (row - 0.5) * gapY;
+          out += `<rect x="${x1}" y="${cy - 11}" width="${x2 - x1}" height="22" rx="11" fill="rgba(245,158,11,0.22)" stroke="#f59e0b" stroke-width="1.5" />`;
+        }
+      }
+
+      voicing.frets.forEach((f, s) => {
+        const x = padX + s * gapX;
+        if (f < 0) {
+          out += `<text x="${x}" y="20" text-anchor="middle" fill="#8b949e" font-size="13">X</text>`;
+        } else if (f === 0) {
+          out += `<circle cx="${x}" cy="16" r="5" fill="none" stroke="#e6edf3" stroke-width="1.8" />`;
+        } else {
+          const row = f - baseFret + 1;
+          if (row >= 1 && row <= rows) {
+            const pc = (engine.tuningPc[s] + f) % 12;
+            const fill = toneColor(pc, ROOT_PC[state.root]);
+            const cy = padY + (row - 0.5) * gapY;
+            const label = compact ? (voicing.fingers[s] || f) : (state.overlay === "fingers" ? (voicing.fingers[s] || "") : PC_NAMES[pc]);
+            out += `<circle cx="${x}" cy="${cy}" r="11" fill="${fill}" />`;
+            out += `<text x="${x}" y="${cy + 4}" text-anchor="middle" fill="#0e1116" font-size="10" font-weight="700">${label}</text>`;
+          }
+        }
+      });
+      return out;
     }
 
     function renderSidebar() {
@@ -235,45 +329,31 @@
       const baseFret = voicing.baseFret;
       document.getElementById("voicing-type").textContent = voicing.category;
       document.getElementById("voicing-base").textContent = baseFret === 1 ? "Nut" : `${baseFret}fr`;
+      svg.innerHTML = buildBoxSvgMarkup(voicing, { compact: false });
+    }
 
-      const padX = 28, padY = 34, cols = 5, rows = 5, gapX = 34, gapY = 33;
-      let out = `<line x1="${padX}" y1="${padY}" x2="${padX + cols * gapX}" y2="${padY}" stroke="${baseFret === 1 ? "#e6edf3" : "#484f58"}" stroke-width="${baseFret === 1 ? 5 : 2}" />`;
-      for (let r = 1; r <= rows; r++) {
-        out += `<line x1="${padX}" y1="${padY + r * gapY}" x2="${padX + cols * gapX}" y2="${padY + r * gapY}" stroke="#30363d" stroke-width="1.5" />`;
-      }
-      for (let c = 0; c <= cols; c++) {
-        out += `<line x1="${padX + c * gapX}" y1="${padY}" x2="${padX + c * gapX}" y2="${padY + rows * gapY}" stroke="#484f58" stroke-width="1.5" />`;
-      }
-
-      if (voicing.barre) {
-        const row = voicing.barre.fret - baseFret + 1;
-        if (row >= 1 && row <= rows) {
-          const x1 = padX + voicing.barre.fromString * gapX - 11;
-          const x2 = padX + voicing.barre.toString * gapX + 11;
-          const cy = padY + (row - 0.5) * gapY;
-          out += `<rect x="${x1}" y="${cy - 11}" width="${x2 - x1}" height="22" rx="11" fill="rgba(245,158,11,0.22)" stroke="#f59e0b" stroke-width="1.5" />`;
-        }
-      }
-
-      voicing.frets.forEach((f, s) => {
-        const x = padX + s * gapX;
-        if (f < 0) {
-          out += `<text x="${x}" y="20" text-anchor="middle" fill="#8b949e" font-size="13">X</text>`;
-        } else if (f === 0) {
-          out += `<circle cx="${x}" cy="16" r="5" fill="none" stroke="#e6edf3" stroke-width="1.8" />`;
-        } else {
-          const row = f - baseFret + 1;
-          if (row >= 1 && row <= rows) {
-            const pc = (engine.tuningPc[s] + f) % 12;
-            const fill = toneColor(pc, ROOT_PC[state.root]);
-            const cy = padY + (row - 0.5) * gapY;
-            const label = state.overlay === "fingers" ? (voicing.fingers[s] || "") : PC_NAMES[pc];
-            out += `<circle cx="${x}" cy="${cy}" r="11" fill="${fill}" />`;
-            out += `<text x="${x}" y="${cy + 4}" text-anchor="middle" fill="#0e1116" font-size="10" font-weight="700">${label}</text>`;
-          }
-        }
+    function renderOtherVoicings(voicings) {
+      const container = document.getElementById("other-voicings");
+      container.innerHTML = "";
+      voicings.forEach((v, idx) => {
+        if (idx === state.voicingIdx) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mini-voicing";
+        btn.title = `Activate V${idx + 1} (${v.category})`;
+        btn.innerHTML = `
+          <div class="mini-head">
+            <span>V${idx + 1}</span>
+            <span>${v.baseFret === 1 ? "Nut" : `${v.baseFret}fr`}</span>
+          </div>
+          <svg viewBox="0 0 230 225">${buildBoxSvgMarkup(v, { compact: true })}</svg>
+        `;
+        btn.onclick = () => {
+          state.voicingIdx = idx;
+          render();
+        };
+        container.appendChild(btn);
       });
-      svg.innerHTML = out;
     }
 
     function renderFretboard(voicing) {
@@ -336,21 +416,22 @@
     }
 
     function strum(voicing) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AudioCtx();
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx ??= new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
       voicing.frets.forEach((f, s) => {
         if (f < 0) return;
         const midi = OPEN_MIDI[s] + f;
         const freq = 440 * Math.pow(2, (midi - 69) / 12);
-        const t = ctx.currentTime + s * 0.055;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        const t = audioCtx.currentTime + s * 0.055;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
         osc.type = "triangle";
         osc.frequency.setValueAtTime(freq, t);
         gain.gain.setValueAtTime(0.001, t);
         gain.gain.exponentialRampToValueAtTime(0.14, t + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0008, t + 1.1);
-        osc.connect(gain).connect(ctx.destination);
+        osc.connect(gain).connect(audioCtx.destination);
         osc.start(t);
         osc.stop(t + 1.15);
       });
@@ -359,6 +440,7 @@
     function render() {
       renderSidebar();
       const voicings = getVoicings();
+      if (state.voicingIdx >= voicings.length) state.voicingIdx = 0;
       const current = voicings[state.voicingIdx] || voicings[0];
       const spec = engine.spellChord(state.root, state.qualityObj.q);
       const missingNote = current?.missingRequired?.length
@@ -383,6 +465,7 @@
 
       if (current) {
         renderBox(current);
+        renderOtherVoicings(voicings);
         renderFretboard(current);
       }
     }
@@ -397,6 +480,12 @@
     document.getElementById("strum-btn").addEventListener("click", () => {
       const voicings = getVoicings();
       if (voicings[state.voicingIdx]) strum(voicings[state.voicingIdx]);
+    });
+    document.getElementById("toggle-menu").addEventListener("click", e => {
+      state.menuCollapsed = !state.menuCollapsed;
+      document.body.classList.toggle("menu-collapsed", state.menuCollapsed);
+      e.currentTarget.textContent = state.menuCollapsed ? "Show Menu" : "Hide Menu";
+      e.currentTarget.setAttribute("aria-expanded", String(!state.menuCollapsed));
     });
 
     render();
