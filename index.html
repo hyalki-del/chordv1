@@ -415,7 +415,7 @@
         btn.innerHTML = `
           <div class="frame-head">
             <span>${v.category} · ${soundingCount}-str</span>
-            ${isActive ? `<span class="frame-badge">Selected</span>` : `<span>${v.baseFret === 1 ? "Nut" : `${v.baseFret}fr`}</span>`}
+            <span>${v.baseFret === 1 ? "Nut" : `${v.baseFret}fr`}</span>
           </div>
           <svg viewBox="0 0 230 225">${buildBoxSvgMarkup(v, { isActive })}</svg>
           <div class="frame-meta">
@@ -555,9 +555,9 @@
 
     function openPrintableNotebook() {
       if (!notebook.length) return;
-      const win = window.open("", "_blank", "noreferrer,width=900,height=700");
+      const win = window.open("", "_blank");
       if (!win) {
-        alert("Pop-up blocked. Allow pop-ups for this site to open the print window.");
+        alert("Pop-up blocked. Allow pop-ups for this site to open the print tab.");
         return;
       }
 
@@ -600,7 +600,7 @@
 </head>
 <body>
   <div class="no-print" style="margin-bottom:16px;">
-    <button onclick="window.print()">Print / Save PDF</button>
+    <button type="button" onclick="window.print()">Print / Save PDF</button>
   </div>
   <h1>Chord Notebook (${notebook.length})</h1>
   ${bodyHtml}
