@@ -1,6 +1,5 @@
 // chordEngine.js
 // Book-first guitar chord engine for Hal Leonard's Picture Chord Encyclopedia (ISBN 0-7935-8491-4).
-// Guarantees array return values, defensive input normalization, and strict provenance separation.
 
 export const STANDARD_TUNING = Object.freeze(["E2", "A2", "D3", "G3", "B3", "E4"]);
 export const STANDARD_TUNING_PC = Object.freeze([4, 9, 2, 7, 11, 4]); // E, A, D, G, B, E
@@ -72,8 +71,6 @@ const ROOT_TO_PC = {
   "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11
 };
 
-// Book-verified voicings only (keyed by "<root>:<quality>").
-// Unverified entries from earlier drafts remain excluded until visually confirmed.
 export const BOOK_VOICINGS = Object.freeze({
   "C:": [
     { frets: [-1, 3, 2, 0, 1, 0], fingers: [0, 3, 2, 0, 1, 0], baseFret: 1, archetype: "Open", pageRef: "p. 1", tuning: "standard" },
@@ -90,54 +87,40 @@ export const BOOK_VOICINGS = Object.freeze({
 
 const QUALITY_MAP = new Map(QUALITIES.map((q) => [q.id, q]));
 
-export function normalizeRoot(root) {
-  if (typeof root !== "string") return "C";
-  const trimmed = root.trim();
-  if (Object.prototype.hasOwnProperty.call(ROOT_TO_PC, trimmed)) return trimmed;
-  return "C";
-}
-
-export function normalizeQualityId(qualityId) {
-  if (typeof qualityId !== "string") return "";
-  const trimmed = qualityId.trim();
-  return QUALITY_MAP.has(trimmed) ? trimmed : "";
-}
-
 export function getQuality(qualityId) {
-  return QUALITY_MAP.get(normalizeQualityId(qualityId)) ?? QUALITY_MAP.get("");
+  const key = typeof qualityId === "string" ? qualityId : "";
+  return QUALITY_MAP.get(key) ?? QUALITY_MAP.get("");
 }
 
 export function rootPitchClass(root) {
-  return ROOT_TO_PC[normalizeRoot(root)] ?? 0;
+  return ROOT_TO_PC[root] ?? 0;
 }
 
 export function shouldUseFlats(root, qualityId = "") {
-  const normRoot = normalizeRoot(root);
-  const qId = normalizeQualityId(qualityId);
-  if (normRoot.includes("b") || normRoot === "F") return true;
+  const qId = typeof qualityId === "string" ? qualityId : "";
+  if (typeof root === "string" && (root.includes("b") || root === "F")) return true;
   if (qId.includes("b") || qId === "dim7") return true;
   return false;
 }
 
 export function pitchClassToName(pc, preferFlats = false) {
-  const norm = ((Number(pc) % 12) + 12) % 12;
+  const norm = ((pc % 12) + 12) % 12;
   return preferFlats ? PC_FLAT[norm] : PC_SHARP[norm];
 }
 
 export function spellChord(root, qualityId) {
-  const normRoot = normalizeRoot(root);
   const q = getQuality(qualityId);
-  const basePc = rootPitchClass(normRoot);
-  const preferFlats = shouldUseFlats(normRoot, q.id);
+  const basePc = rootPitchClass(root);
+  const preferFlats = shouldUseFlats(root, q.id);
   const pcs = q.intervals.map((iv) => (basePc + iv) % 12);
   const notes = pcs.map((pc) => pitchClassToName(pc, preferFlats));
-  return { root: normRoot, qualityId: q.id, intervals: q.intervals, pcs, notes, preferFlats };
+  return { root, qualityId: q.id, intervals: q.intervals, pcs, notes, preferFlats };
 }
 
 export function voicingPitchClasses(frets, tuningPc = STANDARD_TUNING_PC) {
-  if (!Array.isArray(frets) || frets.length !== 6) return [null, null, null, null, null, null];
+  if (!Array.isArray(frets) || frets.length !== 6) return [];
   return frets.map((fret, idx) => {
-    if (typeof fret !== "number" || !Number.isFinite(fret) || fret < 0) return null;
+    if (typeof fret !== "number" || fret < 0) return null;
     return (tuningPc[idx] + fret) % 12;
   });
 }
@@ -161,13 +144,6 @@ export function auditVoicing(root, qualityId, frets, tuningPc = STANDARD_TUNING_
   };
 }
 
-function normalizeFrets(rawFrets) {
-  if (!Array.isArray(rawFrets) || rawFrets.length !== 6) {
-    return [-1, -1, -1, -1, -1, -1];
-  }
-  return rawFrets.map((f) => (typeof f === "number" && Number.isFinite(f) ? Math.trunc(f) : -1));
-}
-
 function estimateFingers(frets, baseFret) {
   return frets.map((f) => {
     if (typeof f !== "number" || f <= 0) return 0;
@@ -184,17 +160,15 @@ function inferBaseFret(frets) {
 }
 
 export function enrichVoicing(voicing, root, qualityId, source, tuning = "standard") {
-  const normRoot = normalizeRoot(root);
-  const qId = normalizeQualityId(qualityId);
-  const normTuning = tuning === "standard" ? "standard" : "standard";
-  const frets = normalizeFrets(voicing?.frets);
-  const baseFret = Number.isFinite(voicing?.baseFret) ? Math.max(1, Math.trunc(voicing.baseFret)) : inferBaseFret(frets);
+  const rawFrets = Array.isArray(voicing?.frets) ? voicing.frets : [];
+  const frets = rawFrets.length === 6 ? [...rawFrets] : [-1, -1, -1, -1, -1, -1];
+  const baseFret = Number.isFinite(voicing?.baseFret) ? voicing.baseFret : inferBaseFret(frets);
   const fingers = Array.isArray(voicing?.fingers) && voicing.fingers.length === 6
-    ? voicing.fingers.map((n) => (typeof n === "number" && Number.isFinite(n) ? Math.trunc(n) : 0))
+    ? [...voicing.fingers]
     : estimateFingers(frets, baseFret);
 
   const isBook = source === "book";
-  const audit = auditVoicing(normRoot, qId, frets);
+  const audit = tuning === "standard" ? auditVoicing(root, qualityId, frets) : null;
 
   return {
     ...voicing,
@@ -202,17 +176,13 @@ export function enrichVoicing(voicing, root, qualityId, source, tuning = "standa
     fingers,
     baseFret,
     barres: Array.isArray(voicing?.barres) ? voicing.barres : [],
-    tuning: normTuning,
-    source: isBook ? "book" : "generated",
+    tuning,
+    source,
     sourceLabel: isBook ? "Book" : "Generated · Unverified",
     verified: isBook,
     pageRef: isBook ? (voicing?.pageRef ?? null) : null,
     audit
   };
-}
-
-export function normalizeVoicingsArray(list) {
-  return Array.isArray(list) ? list.filter((item) => item && typeof item === "object") : [];
 }
 
 export class ChordEngine {
@@ -222,28 +192,25 @@ export class ChordEngine {
 
   getBookVoicings(root, qualityId, tuning = "standard") {
     if (tuning !== "standard") return [];
-    const normRoot = normalizeRoot(root);
-    const qId = normalizeQualityId(qualityId);
-    const key = `${normRoot}:${qId}`;
+    const qId = typeof qualityId === "string" ? qualityId : "";
+    const key = `${root}:${qId}`;
     const raw = this.bookVoicings[key];
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((entry) => entry && (entry.tuning ?? "standard") === "standard")
-      .map((entry) => enrichVoicing(entry, normRoot, qId, "book", "standard"));
+      .map((entry) => enrichVoicing(entry, root, qId, "book", "standard"));
   }
 
   generateFallbackVoicings(root, qualityId, count = 5, tuning = "standard") {
     if (tuning !== "standard") return [];
-    const normRoot = normalizeRoot(root);
     const q = getQuality(qualityId);
-    const rootPc = rootPitchClass(normRoot);
+    const rootPc = rootPitchClass(root);
     const targetPcs = new Set(q.intervals.map((iv) => (rootPc + iv) % 12));
-    const maxItems = Math.max(0, Number.isFinite(count) ? Math.trunc(count) : 5);
     const results = [];
 
-    // Pass 1: root-bass shapes; Pass 2: any valid inversion; Pass 3: guaranteed minimal shape.
+    // Pass 1: root-bass shapes; Pass 2: any valid inversion if needed to reach count.
     for (const requireRootBass of [true, false]) {
-      for (let anchor = 1; anchor <= 12 && results.length < maxItems; anchor++) {
+      for (let anchor = 1; anchor <= 12 && results.length < count; anchor++) {
         const frets = STANDARD_TUNING_PC.map((openPc, strIdx) => {
           if (strIdx === 0 && q.intervals.length > 3 && requireRootBass) return -1;
           for (let offset = 0; offset <= 4; offset++) {
@@ -255,7 +222,7 @@ export class ChordEngine {
           return -1;
         });
 
-        const bassIdx = frets.findIndex((f) => f >= 0);
+        const bassIdx = frets.findIndex((f) => typeof f === "number" && f >= 0);
         if (bassIdx < 0) continue;
 
         const soundingCount = frets.filter((f) => f >= 0).length;
@@ -270,81 +237,34 @@ export class ChordEngine {
         results.push(
           enrichVoicing(
             { frets, archetype: "Fallback", pageRef: null },
-            normRoot,
+            root,
             q.id,
             "generated",
-            "standard"
+            tuning
           )
         );
       }
     }
 
-    if (results.length === 0 && maxItems > 0) {
-      const fallbackFrets = [-1, 3, -1, -1, -1, -1];
-      results.push(
-        enrichVoicing(
-          { frets: fallbackFrets, archetype: "Fallback", pageRef: null },
-          normRoot,
-          q.id,
-          "generated",
-          "standard"
-        )
-      );
-    }
-
-    return results.slice(0, maxItems);
+    return results;
   }
 
-  resolveVoicings(root, qualityId, options = {}) {
-    const opts = options && typeof options === "object" ? options : {};
-    const maxCount = Math.max(1, Number.isFinite(opts.maxCount) ? Math.trunc(opts.maxCount) : 5);
-    const tuning = opts.tuning === "standard" || opts.tuning == null ? "standard" : opts.tuning;
-    const normRoot = normalizeRoot(root);
-    const qId = normalizeQualityId(qualityId);
+  resolveVoicings(root, qualityId, { maxCount = 5, tuning = "standard" } = {}) {
+    const qId = typeof qualityId === "string" ? qualityId : "";
+    const bookEntries =
+      typeof this.getBookVoicings === "function"
+        ? this.getBookVoicings(root, qId, tuning)
+        : [];
 
-    let bookEntries = [];
-    try {
-      const rawBook =
-        typeof this.getBookVoicings === "function"
-          ? this.getBookVoicings(normRoot, qId, tuning)
-          : [];
-      bookEntries = normalizeVoicingsArray(rawBook);
-    } catch {
-      bookEntries = [];
-    }
-
-    const safeBook = bookEntries.slice(0, maxCount);
+    const safeBook = Array.isArray(bookEntries) ? bookEntries.slice(0, maxCount) : [];
     const remaining = Math.max(0, maxCount - safeBook.length);
     if (remaining === 0) return safeBook;
 
-    let generatedEntries = [];
-    try {
-      const rawGenerated =
-        typeof this.generateFallbackVoicings === "function"
-          ? this.generateFallbackVoicings(normRoot, qId, maxCount * 3, tuning)
-          : [];
-      generatedEntries = normalizeVoicingsArray(rawGenerated);
-    } catch {
-      generatedEntries = [];
-    }
+    const existingSignatures = new Set(safeBook.map((v) => v.frets.join(",")));
+    const generated = this.generateFallbackVoicings(root, qId, maxCount * 3, tuning)
+      .filter((v) => !existingSignatures.has(v.frets.join(",")))
+      .slice(0, remaining);
 
-    const existingSignatures = new Set(safeBook.map((v) => normalizeFrets(v.frets).join(",")));
-    const dedupedGenerated = [];
-
-    for (const entry of generatedEntries) {
-      const sig = normalizeFrets(entry.frets).join(",");
-      if (existingSignatures.has(sig)) continue;
-      existingSignatures.add(sig);
-      dedupedGenerated.push(enrichVoicing(entry, normRoot, qId, "generated", "standard"));
-      if (dedupedGenerated.length >= remaining) break;
-    }
-
-    return [...safeBook, ...dedupedGenerated];
+    return [...safeBook, ...generated];
   }
-}
-
-// Optional browser global attachment for non-module callers while preserving ESM exports.
-if (typeof globalThis !== "undefined") {
-  globalThis.ChordEngine = ChordEngine;
-  globalThis.normalizeVoicingsArray = normalizeVoicingsArray;
 }
