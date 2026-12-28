@@ -87,7 +87,7 @@
   </div>
 
   <script type="module">
-    import { ChordEngine, ROOTS, QUALITIES } from "./chordEngine.js";
+    import { ChordEngine, ROOTS, QUALITIES } from "./chordEngine.js?v=2";
 
     const STORAGE_KEY = "chordv1_settings_v1";
     const STRUM_DELAY_MS = { slow: 110, medium: 55, fast: 24 };
@@ -217,7 +217,17 @@
     }
 
     function getVoicingBundle() {
-      return engine.resolveVoicings(state.root, state.qualityObj.q, { count: 5 });
+      if (typeof engine.resolveVoicings === "function") {
+        return engine.resolveVoicings(state.root, state.qualityObj.q, { count: 5 });
+      }
+      const generated = engine.generateVoicings(state.root, state.qualityObj.q, { count: 5 })
+        .map((v, idx) => ({
+          ...v,
+          id: `gen-${state.root}-${state.qualityObj.q || "maj"}-${idx}`,
+          source: "generated",
+          pageRef: "Generated (Unverified)"
+        }));
+      return { voicings: generated, isBookComplete: false, bookCount: 0 };
     }
 
     function pickProgressionIndex(voicings, currentIdx) {
