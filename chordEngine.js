@@ -106,6 +106,21 @@ const SEED_SHAPES = {
   ]
 };
 
+export function parseFretsList(input) {
+  if (Array.isArray(input)) {
+    return input.slice(0, 6).map(v => {
+      if (v === null || v === undefined || v === "" || String(v).trim().toLowerCase() === "x") return -1;
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(-1, Math.min(24, Math.trunc(n))) : -1;
+    });
+  }
+  if (typeof input === "string") {
+    const parts = input.split(/[\s,-]+/).filter(Boolean);
+    if (parts.length === 6) return parseFretsList(parts);
+  }
+  return [-1, -1, -1, -1, -1, -1];
+}
+
 export class ChordEngine {
   constructor(tuningMidi = STANDARD_TUNING_MIDI) {
     if (!Array.isArray(tuningMidi) || tuningMidi.length !== 6) {
@@ -114,6 +129,43 @@ export class ChordEngine {
     this.tuningMidi = [...tuningMidi];
     this.tuningPc = this.tuningMidi.map(m => ((m % 12) + 12) % 12);
     this.qualityMap = new Map(QUALITIES.map(item => [item.q, item]));
+    this.customOverrides = [];
+  }
+
+  setCustomVoicings(records = []) {
+    const tuningKey = this.tuningMidi.join(",");
+    this.customOverrides = (Array.isArray(records) ? records : [])
+      .map(rec => {
+        const frets = parseFretsList(rec.frets);
+        if (frets.length !== 6) return null;
+        const recTuning = Array.isArray(rec.tuningMidi)
+          ? rec.tuningMidi.join(",")
+          : String(rec.tuning_midi || tuningKey);
+        if (recTuning && recTuning !== tuningKey) return null;
+        const fingers = Array.isArray(rec.fingers)
+          ? rec.fingers.slice(0, 6).map(n => Number(n) || 0)
+          : parseFretsList(rec.fingers).map(n => (n < 0 ? 0 : n));
+        const barreFret = Number(rec.barre?.fret ?? rec.barre_fret ?? 0);
+        const barre = barreFret > 0
+          ? {
+              fret: barreFret,
+              fromString: Number(rec.barre?.fromString ?? rec.barre_from ?? 0),
+              toString: Number(rec.barre?.toString ?? rec.barre_to ?? 5)
+            }
+          : null;
+        return {
+          id: rec.id || rec.source_id || "",
+          root: String(rec.root || "C"),
+          quality: String(rec.quality ?? ""),
+          bass: rec.bass ? String(rec.bass) : null,
+          frets,
+          fingers,
+          barre,
+          status: String(rec.status || "edited"),
+          reason: String(rec.reason || "")
+        };
+      })
+      .filter(Boolean);
   }
 
   getQuality(q) {
@@ -166,6 +218,34 @@ export class ChordEngine {
     return req;
   }
 
+  buildCustomCandidates(spec, requiredRel, allowInversion, stringCount = 0) {
+    const matches = this.customOverrides.filter(
+      item =>
+        item.root === spec.root &&
+        item.quality === spec.quality.q &&
+        (item.bass || null) === (spec.bass || null)
+    );
+
+    const results = [];
+    for (const item of matches) {
+      const scored = this.scoreVoicing(item.frets, spec, requiredRel, allowInversion, stringCount);
+      const base = scored || {
+        frets: [...item.frets],
+        sounding: item.frets
+          .map((f, s) => (f >= 0 ? { s, f, pc: (this.tuningPc[s] + f) % 12, rel: ((this.tuningPc[s] + f) % 12 - spec.rootPc + 12) % 12, midi: this.tuningMidi[s] + f } : null))
+          .filter(Boolean),
+        span: 0,
+        score: 50
+      };
+      results.push({
+        ...base,
+        score: base.score + 100,
+        customMeta: item
+      });
+    }
+    return results;
+  }
+
   buildSeedCandidates(spec, requiredRel, maxFret, allowInversion, stringCount = 0) {
     const shapes = SEED_SHAPES[spec.quality.q] || [];
     const seeded = [];
@@ -174,7 +254,7 @@ export class ChordEngine {
     for (const shape of shapes) {
       const s = shape.anchorString;
       const baseFret = shape.frets[s];
-      if (baseFret < 0) continue;
+      if (baseFret < 0 || baseFret > maxFret) continue;
 
       const basePc = (this.tuningPc[s] + baseFret) % 12;
       const semitoneShift = (spec.rootPc - basePc + 12) % 12;
@@ -208,7 +288,12 @@ export class ChordEngine {
       [10, maxFret]
     ];
 
-    const candidates = this.buildSeedCandidates(spec, requiredRel, maxFret, effectiveAllowInversion, stringCount);
+    const customCandidates = this.buildCustomCandidates(spec, requiredRel, effectiveAllowInversion, stringCount);
+    const candidates = [
+      ...customCandidates,
+      ...this.buildSeedCandidates(spec, requiredRel, maxFret, effectiveAllowInversion, stringCount)
+    ];
+
     for (const [winStart, winEnd] of windows) {
       const best = this.searchWindow(spec, requiredRel, winStart, winEnd, maxFret, effectiveAllowInversion, stringCount);
       if (best) candidates.push(best);
@@ -326,6 +411,32 @@ export class ChordEngine {
     return { frets: [...frets], sounding, span, score };
   }
 
+  buildVoicingFromFrets(root, q, frets, { bass = null, fingers = null, barre = null, category = "Edited", reason = "", status = "edited" } = {}) {
+    const spec = this.spellChord(root, q, bass);
+    const requiredRel = this.getRequiredIntervals(spec.quality);
+    const cleanFrets = parseFretsList(frets);
+    const sounding = [];
+    for (let s = 0; s < 6; s++) {
+      const f = cleanFrets[s];
+      if (f >= 0) {
+        const pc = (this.tuningPc[s] + f) % 12;
+        const rel = (pc - spec.rootPc + 12) % 12;
+        sounding.push({ s, f, pc, rel, midi: this.tuningMidi[s] + f });
+      }
+    }
+
+    const enriched = this.enrichVoicing({ frets: cleanFrets, sounding, score: 999 }, spec, requiredRel);
+    return {
+      ...enriched,
+      fingers: Array.isArray(fingers) && fingers.length === 6 ? [...fingers] : enriched.fingers,
+      barre: barre ?? enriched.barre,
+      category,
+      status,
+      reason,
+      spec
+    };
+  }
+
   enrichVoicing(candidate, spec, requiredRel) {
     const presentRel = new Set(candidate.sounding.map(n => n.rel));
     const missingRequired = [...requiredRel]
@@ -350,14 +461,16 @@ export class ChordEngine {
       ? { fret: minFret, fromString: barredStrings[0], toString: barredStrings[barredStrings.length - 1] }
       : null;
 
-    const category =
-      candidate.sounding.some(n => n.f === 0) ? "Open" :
-      barre ? "Barre" :
-      candidate.sounding.length <= 4 ? "Shell / Adjacent" : "Voicing";
+    const customMeta = candidate.customMeta || null;
+    const category = customMeta
+      ? "Edited"
+      : candidate.sounding.some(n => n.f === 0) ? "Open"
+      : barre ? "Barre"
+      : candidate.sounding.length <= 4 ? "Shell / Adjacent" : "Voicing";
 
     const bassNote = candidate.sounding[0];
-    const bassPcName = spec.pcNames[bassNote.pc];
-    const slashMatch = spec.bassPc === null ? true : bassNote.pc === spec.bassPc;
+    const bassPcName = bassNote ? spec.pcNames[bassNote.pc] : "X";
+    const slashMatch = spec.bassPc === null ? true : (bassNote ? bassNote.pc === spec.bassPc : false);
 
     return {
       frets: candidate.frets,
@@ -367,6 +480,9 @@ export class ChordEngine {
       minFret,
       maxFret,
       category,
+      isCustom: Boolean(customMeta),
+      customStatus: customMeta?.status || "",
+      customReason: customMeta?.reason || "",
       score: candidate.score,
       missingRequired,
       bassNote: bassPcName,
