@@ -106,6 +106,33 @@ const SEED_SHAPES = {
   ]
 };
 
+export function parseFretsList(value) {
+  if (Array.isArray(value)) {
+    return value.map(v => {
+      if (v === null || v === undefined || v === "") return -1;
+      if (typeof v === "string") {
+        const s = v.trim().toLowerCase();
+        if (s === "x" || s === "-1" || s === "") return -1;
+        const n = Number(s);
+        return Number.isFinite(n) ? n : -1;
+      }
+      const n = Number(v);
+      return Number.isFinite(n) ? n : -1;
+    });
+  }
+  if (typeof value !== "string" || !value.trim()) return [];
+  return value
+    .split(/[\s,]+/)
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map(part => {
+      const lower = part.toLowerCase();
+      if (lower === "x" || lower === "-1") return -1;
+      const n = Number(part);
+      return Number.isFinite(n) ? n : -1;
+    });
+}
+
 export class ChordEngine {
   constructor(tuningMidi = STANDARD_TUNING_MIDI) {
     if (!Array.isArray(tuningMidi) || tuningMidi.length !== 6) {
