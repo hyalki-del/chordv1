@@ -198,6 +198,7 @@
     const STORAGE_KEY = "chordv1_settings_v1";
     const NOTEBOOK_KEY = "chordv1_notebook_v1";
     const EDITS_KEY = "chordv1_edited_chords_v1";
+    const SHEET_CACHE_KEY = "chordv1_sheet_cache_v1";
     const STRUM_DELAY_MS = { slow: 110, medium: 55, fast: 24 };
 
     const engine = new ChordEngine();
@@ -266,6 +267,7 @@
       menuCollapsed: false,
       editorEnabled: Boolean(saved.editorEnabled),
       editingVoicing: null,
+      editingSourceFrets: null,
       strumStrings: Number(saved.strumStrings) || 0,
       strumSpeed: ["slow", "medium", "fast"].includes(saved.strumSpeed) ? saved.strumSpeed : "medium",
       theme: ["light", "dark", "fancy"].includes(saved.theme) ? saved.theme : "dark"
@@ -273,10 +275,11 @@
 
     let notebook = loadArrayStorage(NOTEBOOK_KEY);
     let editedChords = loadArrayStorage(EDITS_KEY);
+    let sheetCache = loadArrayStorage(SHEET_CACHE_KEY);
     let notebookPrintFormat = "frames";
     let audioCtx;
 
-    engine.setCustomVoicings(editedChords);
+    // Logging-only mode: do not override ChordEngine with local or pulled Sheet rows.
 
     function saveSettings() {
       try {
@@ -300,7 +303,12 @@
       try {
         localStorage.setItem(EDITS_KEY, JSON.stringify(editedChords));
       } catch {}
-      engine.setCustomVoicings(editedChords);
+    }
+
+    function saveSheetCache() {
+      try {
+        localStorage.setItem(SHEET_CACHE_KEY, JSON.stringify(sheetCache));
+      } catch {}
     }
 
     function updateNotebookBadge() {
@@ -438,7 +446,7 @@
         b.type = "button";
         b.textContent = r;
         if (r === state.root) b.classList.add("active");
-        b.onclick = () => { state.root = r; state.editingVoicing = null; render(); };
+        b.onclick = () => { state.root = r; state.editingVoicing = null; state.editingSourceFrets = null; render(); };
         rootsEl.appendChild(b);
       });
 
@@ -460,7 +468,7 @@
           b.type = "button";
           b.textContent = state.root + item.q;
           if (item.q === state.qualityObj.q) b.classList.add("active");
-          b.onclick = () => { state.qualityObj = item; state.voicingIdx = 0; state.editingVoicing = null; render(); };
+          b.onclick = () => { state.qualityObj = item; state.voicingIdx = 0; state.editingVoicing = null; state.editingSourceFrets = null; render(); };
           pills.appendChild(b);
         });
         wrap.appendChild(pills);
@@ -502,7 +510,8 @@
         notes: [...(voicing.notes || [])],
         tuningMidi: [...engine.tuningMidi],
         status: voicing.status || "notebook",
-        reason: voicing.reason || ""
+        reason: voicing.reason || "",
+        source: "local"
       });
       saveNotebook();
       if (notebookModal.classList.contains("open")) renderNotebookModal();
@@ -544,7 +553,9 @@
               ev.stopPropagation();
               if (state.editingVoicing) {
                 state.editingVoicing = null;
+                state.editingSourceFrets = null;
               } else {
+                state.editingSourceFrets = [...v.frets];
                 state.editingVoicing = engine.buildVoicingFromFrets(
                   state.root,
                   state.qualityObj.q,
@@ -577,7 +588,10 @@
         }
 
         btn.onclick = () => {
-          if (state.voicingIdx !== idx) state.editingVoicing = null;
+          if (state.voicingIdx !== idx) {
+            state.editingVoicing = null;
+            state.editingSourceFrets = null;
+          }
           state.voicingIdx = idx;
           render();
         };
@@ -809,7 +823,11 @@
 
     function buildEditRecord(spec) {
       const v = state.editingVoicing;
-      const reason = document.getElementById("edit-reason-inline").value.trim();
+      const userReason = document.getElementById("edit-reason-inline").value.trim();
+      const orig = Array.isArray(state.editingSourceFrets)
+        ? `from:${state.editingSourceFrets.map(f => (f < 0 ? "x" : f)).join("-")}`
+        : "";
+      const reason = [orig, userReason].filter(Boolean).join(" | ");
       return {
         id: `edit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         timestamp: new Date().toISOString(),
@@ -822,12 +840,16 @@
         fingers: [...(v.fingers || [])],
         barre: v.barre ? { ...v.barre } : null,
         status: "edited",
-        reason
+        reason,
+        source: "local"
       };
     }
 
     function render() {
-      if (!state.editorEnabled) state.editingVoicing = null;
+      if (!state.editorEnabled) {
+        state.editingVoicing = null;
+        state.editingSourceFrets = null;
+      }
       applyTheme();
       renderSidebar();
       const voicings = getVoicings();
@@ -864,13 +886,17 @@
       const btn = e.target.closest("button[data-editor]");
       if (!btn) return;
       state.editorEnabled = btn.dataset.editor === "on";
-      if (!state.editorEnabled) state.editingVoicing = null;
+      if (!state.editorEnabled) {
+        state.editingVoicing = null;
+        state.editingSourceFrets = null;
+      }
       saveSettings();
       render();
     });
 
     document.getElementById("edit-cancel-btn").addEventListener("click", () => {
       state.editingVoicing = null;
+      state.editingSourceFrets = null;
       render();
     });
 
@@ -881,8 +907,8 @@
       editedChords.unshift(rec);
       saveEditedChords();
       state.editingVoicing = null;
-      state.voicingIdx = 0;
-      document.getElementById("edit-bar-status").textContent = "Saved locally.";
+      state.editingSourceFrets = null;
+      document.getElementById("edit-bar-status").textContent = "Saved locally (engine untouched).";
       render();
     });
 
@@ -896,9 +922,9 @@
       statusEl.textContent = "Syncing to Sheet...";
       try {
         const res = await postRecordsToSheet([rec]);
-        statusEl.textContent = `Synced (${res.appended} row).`;
+        statusEl.textContent = `Logged to Sheet (${res.appended} row).`;
         state.editingVoicing = null;
-        state.voicingIdx = 0;
+        state.editingSourceFrets = null;
         render();
       } catch (err) {
         statusEl.textContent = `Saved locally; sheet error: ${err.message}`;
@@ -907,13 +933,14 @@
 
     document.getElementById("sync-notebook-sheet").addEventListener("click", async () => {
       const statusEl = document.getElementById("notebook-sync-status");
-      if (!notebook.length) {
-        statusEl.textContent = "Notebook is empty.";
+      const pushable = notebook.filter(item => item.source !== "sheet");
+      if (!pushable.length) {
+        statusEl.textContent = "No local notebook chords to push.";
         return;
       }
-      statusEl.textContent = `Pushing ${notebook.length} chords...`;
+      statusEl.textContent = `Pushing ${pushable.length} chords...`;
       try {
-        const result = await postRecordsToSheet(notebook);
+        const result = await postRecordsToSheet(pushable);
         statusEl.textContent = `Pushed ${result.appended} rows to EditedChords.`;
       } catch (err) {
         statusEl.textContent = `Push failed: ${err.message}`;
@@ -939,18 +966,18 @@
             ? { fret: Number(r.barre_fret), fromString: Number(r.barre_from) || 0, toString: Number(r.barre_to) || 5 }
             : null,
           status: r.status || "edited",
-          reason: r.reason || ""
+          reason: r.reason || "",
+          source: "sheet"
         }));
         const seen = new Set();
-        editedChords = [...normalized, ...editedChords].filter(item => {
+        sheetCache = [...normalized, ...sheetCache].filter(item => {
           const key = item.id || `${item.root}|${item.quality}|${item.bass}|${item.frets.join(",")}`;
           if (seen.has(key)) return false;
           seen.add(key);
           return true;
         });
-        saveEditedChords();
-        render();
-        statusEl.textContent = `Loaded ${normalized.length} rows into ChordEngine.`;
+        saveSheetCache();
+        statusEl.textContent = `Pulled ${normalized.length} rows into read-only cache (engine untouched).`;
       } catch (err) {
         statusEl.textContent = `Pull failed: ${err.message}`;
       }
@@ -972,6 +999,7 @@
         modal.classList.remove("open");
         notebookModal.classList.remove("open");
         state.editingVoicing = null;
+        state.editingSourceFrets = null;
         render();
       }
     });
@@ -1017,6 +1045,7 @@
       state.bass = e.target.value;
       state.voicingIdx = 0;
       state.editingVoicing = null;
+      state.editingSourceFrets = null;
       render();
     });
 
@@ -1026,6 +1055,7 @@
       state.strumStrings = Number(btn.dataset.strings);
       state.voicingIdx = 0;
       state.editingVoicing = null;
+      state.editingSourceFrets = null;
       saveSettings();
       render();
     });
