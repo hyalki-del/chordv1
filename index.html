@@ -6,61 +6,59 @@
   <title>Chord Atlas — chordv1</title>
   <link rel="stylesheet" href="./style.css" />
   <style>
-    .editor-grid {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 8px;
-    }
-    .editor-col {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 8px;
-      font-size: 12px;
-    }
-    .editor-col label {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      color: var(--muted);
-      font-size: 11px;
-    }
-    .editor-col input {
-      width: 100%;
-      padding: 6px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--pill-bg);
+    .frame-edit-btn {
+      position: absolute;
+      top: 10px;
+      right: 44px;
+      z-index: 2;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      line-height: 1;
+      background: var(--elevated);
+      border: 1px solid var(--select-border);
       color: var(--text);
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
+      box-shadow: var(--shadow);
     }
-    .editor-row-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    .frame-edit-btn:hover,
+    .frame-edit-btn.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    .voicing-frame.active .frame-head {
+      padding-right: 68px;
+    }
+    .edit-bar {
+      display: none;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
       gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--select-border);
+      background: linear-gradient(90deg, var(--select-glow), var(--panel));
+      font-size: 13px;
     }
-    .editor-row-2 label {
+    .edit-bar.active {
       display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 12px;
-      color: var(--muted);
     }
-    .editor-row-2 input,
-    .editor-row-2 select {
-      width: 100%;
+    .edit-bar-status {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .fret-node {
+      cursor: pointer;
     }
     .sync-status {
       font-size: 12px;
       color: var(--muted);
       min-height: 18px;
-    }
-    @media (max-width: 620px) {
-      .editor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
   </style>
 </head>
@@ -83,7 +81,6 @@
         </select>
         <button id="toggle-all-tones" type="button">All Tones</button>
         <button id="strum-btn" type="button">Strum</button>
-        <button id="edit-voicing-btn" type="button" aria-haspopup="dialog">Edit Voicing</button>
         <button id="open-notebook" class="notebook-btn" type="button" aria-haspopup="dialog">
           <span>Notebook</span>
           <span id="notebook-count" class="notebook-count">0</span>
@@ -95,9 +92,22 @@
 
     <section id="voicing-strip" class="voicing-strip" aria-label="Chord frames"></section>
 
+    <section id="edit-bar" class="edit-bar" aria-live="polite">
+      <div>
+        <strong>Edit Mode</strong>
+        <span id="edit-bar-status" class="edit-bar-status">Click chord tones on the fretboard to highlight or dim positions.</span>
+      </div>
+      <div class="controls">
+        <input id="edit-reason-inline" type="search" placeholder="Reason (optional)" style="width:190px;margin:0;padding:6px 10px;" />
+        <button id="edit-save-local-btn" type="button">Save Local</button>
+        <button id="edit-save-sheet-btn" type="button">Save to Sheet</button>
+        <button id="edit-cancel-btn" type="button">Exit Edit</button>
+      </div>
+    </section>
+
     <section class="card">
       <div class="card-head">
-        <span>Full Fretboard (E2–E4)</span>
+        <span id="fretboard-label">Full Fretboard (E2–E4)</span>
         <span>Root · 3rd · 5th · Ext</span>
       </div>
       <svg id="fretboard" viewBox="0 0 980 235"></svg>
@@ -110,56 +120,6 @@
     <div id="roots" class="roots"></div>
     <div id="categories"></div>
   </aside>
-
-  <div id="editor-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editor-title">
-    <div class="modal modal--wide">
-      <div class="modal-header">
-        <h3 id="editor-title">Edit Voicing</h3>
-        <button id="close-editor" class="close-btn" type="button">Done</button>
-      </div>
-
-      <div id="editor-grid" class="editor-grid"></div>
-
-      <div class="editor-row-2">
-        <label>
-          Base Fret
-          <input id="edit-base-fret" type="number" min="1" max="20" value="1" />
-        </label>
-        <label>
-          Barre Fret (0 = none)
-          <input id="edit-barre-fret" type="number" min="0" max="20" value="0" />
-        </label>
-        <label>
-          Barre Strings (from–to, 0–5)
-          <input id="edit-barre-range" type="text" placeholder="0-5" />
-        </label>
-        <label>
-          Status
-          <select id="edit-status">
-            <option value="edited">edited</option>
-            <option value="approved">approved</option>
-            <option value="rejected">rejected</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="editor-row-2">
-        <label style="grid-column: 1 / -1;">
-          Reason / Notes (for ChordEngine optimization)
-          <input id="edit-reason" type="text" placeholder="e.g. easier stretch, prefer shell, cleaner bass..." />
-        </label>
-      </div>
-
-      <div class="notebook-toolbar">
-        <div class="controls">
-          <button id="editor-preview-strum" type="button">Preview Strum</button>
-          <button id="editor-save-local" type="button">Save Local + Engine</button>
-          <button id="editor-save-sheet" type="button">Save to Google Sheet</button>
-        </div>
-        <div id="editor-sync-status" class="sync-status"></div>
-      </div>
-    </div>
-  </div>
 
   <div id="notebook-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="notebook-title">
     <div class="modal modal--wide">
@@ -191,6 +151,14 @@
       <div class="modal-header">
         <h3 id="settings-title">Settings</h3>
         <button id="close-settings" class="close-btn" type="button">Done</button>
+      </div>
+
+      <div class="settings-group">
+        <span class="settings-label">Voicing Editor</span>
+        <div id="editor-enabled-seg" class="seg-control">
+          <button type="button" data-editor="off">Off</button>
+          <button type="button" data-editor="on">On</button>
+        </div>
       </div>
 
       <div class="settings-group">
@@ -231,7 +199,6 @@
     const NOTEBOOK_KEY = "chordv1_notebook_v1";
     const EDITS_KEY = "chordv1_edited_chords_v1";
     const STRUM_DELAY_MS = { slow: 110, medium: 55, fast: 24 };
-    const STRING_LABELS = ["E6", "A5", "D4", "G3", "B2", "E1"];
 
     const engine = new ChordEngine();
     const ROOT_PC = {
@@ -297,6 +264,8 @@
       showAllTones: false,
       filter: "",
       menuCollapsed: false,
+      editorEnabled: Boolean(saved.editorEnabled),
+      editingVoicing: null,
       strumStrings: Number(saved.strumStrings) || 0,
       strumSpeed: ["slow", "medium", "fast"].includes(saved.strumSpeed) ? saved.strumSpeed : "medium",
       theme: ["light", "dark", "fancy"].includes(saved.theme) ? saved.theme : "dark"
@@ -312,6 +281,7 @@
     function saveSettings() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          editorEnabled: state.editorEnabled,
           strumStrings: state.strumStrings,
           strumSpeed: state.strumSpeed,
           theme: state.theme
@@ -340,6 +310,9 @@
 
     function applyTheme() {
       document.body.dataset.theme = state.theme;
+      document.querySelectorAll("#editor-enabled-seg button").forEach(btn => {
+        btn.classList.toggle("active", (btn.dataset.editor === "on") === state.editorEnabled);
+      });
       document.querySelectorAll("#theme-seg button").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.theme === state.theme);
       });
@@ -465,7 +438,7 @@
         b.type = "button";
         b.textContent = r;
         if (r === state.root) b.classList.add("active");
-        b.onclick = () => { state.root = r; render(); };
+        b.onclick = () => { state.root = r; state.editingVoicing = null; render(); };
         rootsEl.appendChild(b);
       });
 
@@ -487,46 +460,12 @@
           b.type = "button";
           b.textContent = state.root + item.q;
           if (item.q === state.qualityObj.q) b.classList.add("active");
-          b.onclick = () => { state.qualityObj = item; state.voicingIdx = 0; render(); };
+          b.onclick = () => { state.qualityObj = item; state.voicingIdx = 0; state.editingVoicing = null; render(); };
           pills.appendChild(b);
         });
         wrap.appendChild(pills);
         catsEl.appendChild(wrap);
       });
-    }
-
-    function buildRecordFromEditor(spec) {
-      const frets = [];
-      const fingers = [];
-      document.querySelectorAll("#editor-grid .editor-col").forEach(col => {
-        const fVal = col.querySelector(".edit-fret").value.trim().toLowerCase();
-        frets.push(fVal === "" || fVal === "x" ? -1 : Math.max(-1, Math.min(24, Number(fVal) || 0)));
-        fingers.push(Math.max(0, Math.min(4, Number(col.querySelector(".edit-finger").value) || 0)));
-      });
-      const baseFret = Math.max(1, Number(document.getElementById("edit-base-fret").value) || 1);
-      const barreFret = Math.max(0, Number(document.getElementById("edit-barre-fret").value) || 0);
-      const [fromStr, toStr] = document.getElementById("edit-barre-range").value.split("-").map(n => Number(n));
-      const barre = barreFret > 0
-        ? { fret: barreFret, fromString: Number.isFinite(fromStr) ? fromStr : 0, toString: Number.isFinite(toStr) ? toStr : 5 }
-        : null;
-      const status = document.getElementById("edit-status").value;
-      const reason = document.getElementById("edit-reason").value.trim();
-
-      return {
-        id: `edit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        timestamp: new Date().toISOString(),
-        tuningMidi: [...engine.tuningMidi],
-        symbol: spec.symbol,
-        root: spec.root,
-        quality: spec.quality.q,
-        bass: spec.bass || "",
-        frets,
-        fingers,
-        barre,
-        baseFret,
-        status,
-        reason
-      };
     }
 
     async function postRecordsToSheet(records) {
@@ -575,24 +514,49 @@
 
       voicings.forEach((v, idx) => {
         const isActive = idx === state.voicingIdx;
-        const soundingCount = v.frets.filter(f => f >= 0).length;
+        const displayVoicing = isActive && state.editingVoicing ? state.editingVoicing : v;
+        const soundingCount = displayVoicing.frets.filter(f => f >= 0).length;
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = `voicing-frame${isActive ? " active" : ""}`;
         btn.setAttribute("aria-pressed", String(isActive));
 
-        const fretSummary = v.frets.map(f => (f < 0 ? "x" : String(f))).join("-");
+        const fretSummary = displayVoicing.frets.map(f => (f < 0 ? "x" : String(f))).join("-");
         btn.innerHTML = `
           <div class="frame-head">
-            <span>${v.category} · ${soundingCount}-str</span>
+            <span>${displayVoicing.category} · ${soundingCount}-str</span>
           </div>
-          <svg viewBox="0 0 360 225">${buildBoxSvgMarkup(v, { isActive, spec })}</svg>
+          <svg viewBox="0 0 360 225">${buildBoxSvgMarkup(displayVoicing, { isActive, spec })}</svg>
           <div class="frame-meta">
             <span>${fretSummary}</span>
           </div>
         `;
 
         if (isActive) {
+          if (state.editorEnabled) {
+            const editBtn = document.createElement("button");
+            editBtn.type = "button";
+            editBtn.className = `frame-edit-btn${state.editingVoicing ? " active" : ""}`;
+            editBtn.textContent = "✎";
+            editBtn.title = state.editingVoicing ? "Exit edit mode" : "Edit voicing on fretboard";
+            editBtn.setAttribute("aria-label", "Edit voicing on fretboard");
+            editBtn.onclick = ev => {
+              ev.stopPropagation();
+              if (state.editingVoicing) {
+                state.editingVoicing = null;
+              } else {
+                state.editingVoicing = engine.buildVoicingFromFrets(
+                  state.root,
+                  state.qualityObj.q,
+                  v.frets,
+                  { bass: state.bass || null, category: "Editing", status: "edited", reason: v.customReason || "" }
+                );
+              }
+              render();
+            };
+            btn.appendChild(editBtn);
+          }
+
           const addBtn = document.createElement("button");
           addBtn.type = "button";
           addBtn.className = "frame-add-btn";
@@ -601,7 +565,7 @@
           addBtn.setAttribute("aria-label", "Add to notebook");
           addBtn.onclick = ev => {
             ev.stopPropagation();
-            addVoicingToNotebook(v, spec);
+            addVoicingToNotebook(displayVoicing, spec);
             addBtn.textContent = "✓";
             addBtn.classList.add("added");
             setTimeout(() => {
@@ -612,13 +576,37 @@
           btn.appendChild(addBtn);
         }
 
-        btn.onclick = () => { state.voicingIdx = idx; render(); };
+        btn.onclick = () => {
+          if (state.voicingIdx !== idx) state.editingVoicing = null;
+          state.voicingIdx = idx;
+          render();
+        };
         strip.appendChild(btn);
       });
     }
 
+    function toggleFretInEditMode(stringIdx, fret, spec) {
+      if (!state.editingVoicing) return;
+      const hiddenCount = state.strumStrings && state.strumStrings < 6 ? 6 - state.strumStrings : 0;
+      if (stringIdx < hiddenCount) return;
+
+      const nextFrets = [...state.editingVoicing.frets];
+      nextFrets[stringIdx] = nextFrets[stringIdx] === fret ? -1 : fret;
+
+      const reason = document.getElementById("edit-reason-inline").value.trim();
+      state.editingVoicing = engine.buildVoicingFromFrets(
+        state.root,
+        state.qualityObj.q,
+        nextFrets,
+        { bass: state.bass || null, category: "Editing", status: "edited", reason }
+      );
+      render();
+      strum({ frets: nextFrets });
+    }
+
     function renderFretboard(voicing, spec) {
       const svg = document.getElementById("fretboard");
+      const isEditMode = Boolean(state.editorEnabled && state.editingVoicing);
       const hiddenCount = state.strumStrings && state.strumStrings < 6 ? 6 - state.strumStrings : 0;
       const fretsCount = 15;
       const startX = 64, endX = 956, topY = 34, bottomY = 214;
@@ -648,12 +636,21 @@
         const dimmed = s < hiddenCount;
         out += `<line x1="${startX}" y1="${y}" x2="${endX}" y2="${y}" stroke="var(--muted)" stroke-opacity="${dimmed ? 0.22 : 0.7}" stroke-width="${1 + s * 0.35}" />`;
         const f = voicing.frets[s];
+        const openPc = engine.tuningPc[s];
+        const openIsChordTone = spec.targetPcs.has(openPc);
         if (f < 0) {
           out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="700" opacity="${dimmed ? 0.35 : 1}">X</text>`;
         } else if (f === 0) {
-          const pc = engine.tuningPc[s];
-          out += `<circle cx="38" cy="${y}" r="11" fill="${toneColor(pc, rootPc)}" opacity="${dimmed ? 0.25 : 1}" />`;
-          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="700">${pcNames[pc]}</text>`;
+          out += `<circle cx="38" cy="${y}" r="11" fill="${toneColor(openPc, rootPc)}" opacity="${dimmed ? 0.25 : 1}" />`;
+          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="700">${pcNames[openPc]}</text>`;
+        }
+        if (isEditMode && !dimmed && openIsChordTone) {
+          const isOpenSelected = f === 0;
+          const openOp = isOpenSelected ? 1 : 0.22;
+          out += `<g class="fret-node" data-s="${s}" data-f="0">`;
+          out += `<circle cx="38" cy="${y}" r="12" fill="${toneColor(openPc, rootPc)}" opacity="${openOp}" stroke="${isOpenSelected ? "#fff" : "none"}" stroke-width="1.5" />`;
+          out += `<text x="38" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="800" opacity="${isOpenSelected ? 1 : 0.85}">${pcNames[openPc]}</text>`;
+          out += `</g>`;
         }
       }
       for (let s = 0; s < 6; s++) {
@@ -663,20 +660,40 @@
         const activeFret = voicing.frets[s];
         for (let f = 1; f <= fretsCount; f++) {
           const pc = (engine.tuningPc[s] + f) % 12;
+          const isChordTone = spec.targetPcs.has(pc);
+          if (!isChordTone) continue;
           const isSelected = activeFret === f;
-          if (!isSelected && !(state.showAllTones && spec.targetPcs.has(pc))) continue;
+          if (!isEditMode && !isSelected && !state.showAllTones) continue;
           const x = startX + (f - 0.5) * fretW;
           const rel = (pc - rootPc + 12) % 12;
           const fill = toneColor(pc, rootPc);
-          const opacity = dimmed ? 0.14 : (isSelected ? 1 : 0.28);
+          const opacity = dimmed
+            ? 0.14
+            : isEditMode
+              ? (isSelected ? 1 : 0.2)
+              : (isSelected ? 1 : 0.28);
           let label = pcNames[pc];
           if (state.overlay === "intervals") label = state.qualityObj.labels[rel] || pcNames[pc];
           if (state.overlay === "fingers") label = isSelected && voicing.fingers[s] ? voicing.fingers[s] : pcNames[pc];
+          if (isEditMode && !dimmed) {
+            out += `<g class="fret-node" data-s="${s}" data-f="${f}">`;
+          }
           out += `<circle cx="${x}" cy="${y}" r="12" fill="${fill}" opacity="${opacity}" stroke="${isSelected && !dimmed ? "#fff" : "none"}" stroke-width="1.5" />`;
-          out += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="800" opacity="${dimmed ? 0.35 : (isSelected ? 1 : 0.9)}">${label}</text>`;
+          out += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#0b0c0f" font-size="10" font-weight="800" opacity="${dimmed ? 0.35 : (isSelected ? 1 : 0.85)}">${label}</text>`;
+          if (isEditMode && !dimmed) {
+            out += `</g>`;
+          }
         }
       }
       svg.innerHTML = out;
+
+      if (isEditMode) {
+        svg.querySelectorAll(".fret-node").forEach(node => {
+          node.addEventListener("click", () => {
+            toggleFretInEditMode(Number(node.dataset.s), Number(node.dataset.f), spec);
+          });
+        });
+      }
     }
 
     function voicingToPlainTextTab(entry) {
@@ -790,44 +807,33 @@
       } catch {}
     }
 
-    function openEditorModal() {
-      const voicings = getVoicings();
-      const current = voicings[state.voicingIdx] || voicings[0];
-      const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
-      document.getElementById("editor-title").textContent = `Edit Voicing — ${spec.symbol}`;
-
-      const grid = document.getElementById("editor-grid");
-      grid.innerHTML = "";
-      for (let s = 0; s < 6; s++) {
-        const col = document.createElement("div");
-        col.className = "editor-col";
-        const fretVal = current?.frets?.[s] ?? -1;
-        const fingerVal = current?.fingers?.[s] ?? 0;
-        col.innerHTML = `
-          <strong>${STRING_LABELS[s]}</strong>
-          <label>Fret (-1/x..24)<input class="edit-fret" type="text" value="${fretVal < 0 ? "x" : fretVal}" /></label>
-          <label>Finger (0..4)<input class="edit-finger" type="number" min="0" max="4" value="${fingerVal}" /></label>
-        `;
-        grid.appendChild(col);
-      }
-
-      document.getElementById("edit-base-fret").value = String(current?.baseFret || 1);
-      document.getElementById("edit-barre-fret").value = String(current?.barre?.fret || 0);
-      document.getElementById("edit-barre-range").value = current?.barre
-        ? `${current.barre.fromString}-${current.barre.toString}`
-        : "0-5";
-      document.getElementById("edit-status").value = current?.customStatus || "edited";
-      document.getElementById("edit-reason").value = current?.customReason || "";
-      document.getElementById("editor-sync-status").textContent = "";
-      document.getElementById("editor-modal").classList.add("open");
+    function buildEditRecord(spec) {
+      const v = state.editingVoicing;
+      const reason = document.getElementById("edit-reason-inline").value.trim();
+      return {
+        id: `edit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+        tuningMidi: [...engine.tuningMidi],
+        symbol: spec.symbol,
+        root: spec.root,
+        quality: spec.quality.q,
+        bass: spec.bass || "",
+        frets: [...v.frets],
+        fingers: [...(v.fingers || [])],
+        barre: v.barre ? { ...v.barre } : null,
+        status: "edited",
+        reason
+      };
     }
 
     function render() {
+      if (!state.editorEnabled) state.editingVoicing = null;
       applyTheme();
       renderSidebar();
       const voicings = getVoicings();
       if (state.voicingIdx >= voicings.length) state.voicingIdx = 0;
-      const current = voicings[state.voicingIdx] || voicings[0];
+      const baseVoicing = voicings[state.voicingIdx] || voicings[0];
+      const current = state.editingVoicing || baseVoicing;
       const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
       const bassWarn = current && spec.bassPc !== null && !current.slashMatch
         ? ` · bass mismatch (got ${current.bassNote})`
@@ -838,6 +844,13 @@
       document.getElementById("chord-formula").textContent = `${state.qualityObj.intervals.join("-")} · ${spec.notes.join(" ")}${missingNote}${bassWarn}`;
       renderScaleRow(spec);
 
+      const editBar = document.getElementById("edit-bar");
+      const isEditMode = Boolean(state.editorEnabled && state.editingVoicing);
+      editBar.classList.toggle("active", isEditMode);
+      document.getElementById("fretboard-label").textContent = isEditMode
+        ? `Edit Fretboard — ${spec.symbol} (chord tones only)`
+        : "Full Fretboard (E2–E4)";
+
       if (current) {
         renderVoicingFrames(voicings, spec);
         renderFretboard(current, spec);
@@ -846,42 +859,49 @@
 
     const modal = document.getElementById("settings-modal");
     const notebookModal = document.getElementById("notebook-modal");
-    const editorModal = document.getElementById("editor-modal");
 
-    document.getElementById("edit-voicing-btn").addEventListener("click", openEditorModal);
-    document.getElementById("close-editor").addEventListener("click", () => editorModal.classList.remove("open"));
-    editorModal.addEventListener("click", e => { if (e.target === editorModal) editorModal.classList.remove("open"); });
-
-    document.getElementById("editor-preview-strum").addEventListener("click", () => {
-      const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
-      const rec = buildRecordFromEditor(spec);
-      strum({ frets: rec.frets });
-    });
-
-    document.getElementById("editor-save-local").addEventListener("click", () => {
-      const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
-      const rec = buildRecordFromEditor(spec);
-      editedChords.unshift(rec);
-      saveEditedChords();
-      state.voicingIdx = 0;
+    document.getElementById("editor-enabled-seg").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-editor]");
+      if (!btn) return;
+      state.editorEnabled = btn.dataset.editor === "on";
+      if (!state.editorEnabled) state.editingVoicing = null;
+      saveSettings();
       render();
-      document.getElementById("editor-sync-status").textContent = "Saved locally and injected into ChordEngine.";
     });
 
-    document.getElementById("editor-save-sheet").addEventListener("click", async () => {
-      const statusEl = document.getElementById("editor-sync-status");
+    document.getElementById("edit-cancel-btn").addEventListener("click", () => {
+      state.editingVoicing = null;
+      render();
+    });
+
+    document.getElementById("edit-save-local-btn").addEventListener("click", () => {
+      if (!state.editingVoicing) return;
       const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
-      const rec = buildRecordFromEditor(spec);
+      const rec = buildEditRecord(spec);
       editedChords.unshift(rec);
       saveEditedChords();
-      statusEl.textContent = "Syncing to Google Sheet...";
+      state.editingVoicing = null;
+      state.voicingIdx = 0;
+      document.getElementById("edit-bar-status").textContent = "Saved locally.";
+      render();
+    });
+
+    document.getElementById("edit-save-sheet-btn").addEventListener("click", async () => {
+      if (!state.editingVoicing) return;
+      const statusEl = document.getElementById("edit-bar-status");
+      const spec = engine.spellChord(state.root, state.qualityObj.q, state.bass || null);
+      const rec = buildEditRecord(spec);
+      editedChords.unshift(rec);
+      saveEditedChords();
+      statusEl.textContent = "Syncing to Sheet...";
       try {
-        const result = await postRecordsToSheet([rec]);
-        statusEl.textContent = `Synced (${result.appended} row). Total rows: ${result.totalRows}.`;
+        const res = await postRecordsToSheet([rec]);
+        statusEl.textContent = `Synced (${res.appended} row).`;
+        state.editingVoicing = null;
         state.voicingIdx = 0;
         render();
       } catch (err) {
-        statusEl.textContent = `Local saved; sheet sync failed: ${err.message}`;
+        statusEl.textContent = `Saved locally; sheet error: ${err.message}`;
       }
     });
 
@@ -921,7 +941,13 @@
           status: r.status || "edited",
           reason: r.reason || ""
         }));
-        editedChords = [...normalized, ...editedChords];
+        const seen = new Set();
+        editedChords = [...normalized, ...editedChords].filter(item => {
+          const key = item.id || `${item.root}|${item.quality}|${item.bass}|${item.frets.join(",")}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
         saveEditedChords();
         render();
         statusEl.textContent = `Loaded ${normalized.length} rows into ChordEngine.`;
@@ -945,7 +971,8 @@
       if (e.key === "Escape") {
         modal.classList.remove("open");
         notebookModal.classList.remove("open");
-        editorModal.classList.remove("open");
+        state.editingVoicing = null;
+        render();
       }
     });
 
@@ -989,6 +1016,7 @@
     bassSelect.addEventListener("change", e => {
       state.bass = e.target.value;
       state.voicingIdx = 0;
+      state.editingVoicing = null;
       render();
     });
 
@@ -997,6 +1025,7 @@
       if (!btn) return;
       state.strumStrings = Number(btn.dataset.strings);
       state.voicingIdx = 0;
+      state.editingVoicing = null;
       saveSettings();
       render();
     });
@@ -1026,7 +1055,8 @@
     });
     document.getElementById("strum-btn").addEventListener("click", () => {
       const voicings = getVoicings();
-      if (voicings[state.voicingIdx]) strum(voicings[state.voicingIdx]);
+      const target = state.editingVoicing || voicings[state.voicingIdx];
+      if (target) strum(target);
     });
     document.getElementById("toggle-menu").addEventListener("click", e => {
       state.menuCollapsed = !state.menuCollapsed;
