@@ -69,7 +69,20 @@ export const QUALITIES = [
 const SEED_SHAPES = {
   "": [
     { anchorString: 0, frets: [0, 2, 2, 1, 0, 0] },
-    { anchorString: 1, frets: [-1, 0, 2, 2, 2, 0] }
+    { anchorString: 1, frets: [-1, 0, 2, 2, 2, 0] },
+    { anchorString: 2, frets: [-1, -1, 0, 2, 3, 2] }
+  ],
+  "5": [
+    { anchorString: 0, frets: [0, 2, 2, -1, -1, -1] },
+    { anchorString: 1, frets: [-1, 0, 2, 2, -1, -1] }
+  ],
+  "sus2": [
+    { anchorString: 1, frets: [-1, 0, 2, 2, 0, 0] },
+    { anchorString: 2, frets: [-1, -1, 0, 2, 3, 0] }
+  ],
+  "sus4": [
+    { anchorString: 0, frets: [0, 2, 2, 2, 0, 0] },
+    { anchorString: 1, frets: [-1, 0, 2, 2, 3, 0] }
   ],
   "maj7": [
     { anchorString: 1, frets: [-1, 3, 2, 0, 0, 0] },
@@ -77,7 +90,8 @@ const SEED_SHAPES = {
   ],
   "m": [
     { anchorString: 0, frets: [0, 2, 2, 0, 0, 0] },
-    { anchorString: 1, frets: [-1, 0, 2, 2, 1, 0] }
+    { anchorString: 1, frets: [-1, 0, 2, 2, 1, 0] },
+    { anchorString: 2, frets: [-1, -1, 0, 2, 3, 1] }
   ],
   "m7": [
     { anchorString: 0, frets: [0, 2, 0, 0, 0, 0] },
@@ -102,7 +116,12 @@ const SEED_SHAPES = {
   ],
   "6": [
     { anchorString: 0, frets: [0, 2, 2, 1, 2, 0] },
-    { anchorString: 1, frets: [-1, 0, 2, 2, 2, 2] }
+    { anchorString: 1, frets: [-1, 0, 2, 2, 2, 2] },
+    { anchorString: 2, frets: [-1, -1, 0, 2, 0, 2] }
+  ],
+  "6/9": [
+    { anchorString: 1, frets: [-1, 0, 2, 2, 2, 2] },
+    { anchorString: 2, frets: [-1, -1, 0, 2, 0, 0] }
   ]
 };
 
@@ -215,7 +234,7 @@ export class ChordEngine {
 
         const scored = this.scoreVoicing(transposed, spec, requiredRel, effectiveAllowInversion, stringCount);
         if (scored) {
-          seeded.push({ ...scored, score: scored.score + 6 });
+          seeded.push({ ...scored, score: scored.score + 7 });
         }
       }
     }
@@ -273,7 +292,8 @@ export class ChordEngine {
     const bassSeeds = [
       ...optionsPerString[0].filter(f => f >= 0).map(f => ({ s: 0, f })),
       ...optionsPerString[1].filter(f => f >= 0).map(f => ({ s: 1, f })),
-      { s: 2, f: -1 }
+      ...optionsPerString[2].filter(f => f >= 0).map(f => ({ s: 2, f })),
+      { s: 3, f: -1 }
     ];
 
     let best = null;
@@ -289,9 +309,10 @@ export class ChordEngine {
       const variants = [
         picks,
         picks.map((f, i) => (i === 5 && winStart > 4 ? -1 : f)),
-        picks.map((f, i) => (i === 0 && seed.s === 1 ? -1 : f)),
+        picks.map((f, i) => (i === 0 && seed.s >= 1 ? -1 : f)),
         picks.map((f, i) => (i < 2 && stringCount === 4 ? -1 : f)),
-        picks.map((f, i) => (i < 1 && stringCount === 5 ? -1 : f))
+        picks.map((f, i) => (i < 1 && stringCount === 5 ? -1 : f)),
+        picks.map((f, i) => (i < 2 && seed.s === 2 ? -1 : f))
       ];
 
       for (const v of variants) {
@@ -321,22 +342,32 @@ export class ChordEngine {
     let conflictPenalty = 0;
     let hardConflict = false;
 
+    // Penalize muted strings inside a barre span
     for (let s = fromString; s <= toString; s++) {
-      if (frets[s] < 0) conflictPenalty += 8;
+      if (frets[s] < 0) conflictPenalty += 10;
     }
 
+    // Penalize stacked notes on the highest fret when a barre is already active
+    const maxFret = Math.max(...fretted.map(n => n.f));
+    const atMaxCount = fretted.filter(n => n.f === maxFret).length;
+    if (maxFret > minFret && atMaxCount >= 3 && (toString - fromString) >= 1) {
+      conflictPenalty += 14;
+    }
+
+    // Penalize wide multi-fret spreads above a barre
     const higherFrets = fretted.filter(n => n.f > minFret).map(n => n.f);
     const distinctHigher = new Set(higherFrets);
     if (distinctHigher.size >= 3 && Math.max(...higherFrets) - minFret >= 3) {
-      conflictPenalty += 10;
+      conflictPenalty += 12;
     }
 
+    // Penalize/reject dense 4+ note barres with multiple distinct higher frets
     const countsByFret = new Map();
     for (const n of fretted) {
       countsByFret.set(n.f, (countsByFret.get(n.f) || 0) + 1);
     }
     if ((countsByFret.get(minFret) || 0) >= 4 && distinctHigher.size >= 2) {
-      conflictPenalty += 12;
+      conflictPenalty += 14;
       hardConflict = true;
     }
 
@@ -364,15 +395,17 @@ export class ChordEngine {
     const presentPcs = new Set(sounding.map(n => n.pc));
     const presentRel = new Set(sounding.map(n => n.rel));
 
+    // Strong 4- and 5-string compact preference from human edit logs
     const stringWeight =
       sounding.length === 4 || sounding.length === 5
-        ? sounding.length * 5
-        : sounding.length * 4 - (openCount === 0 ? 4 : 0);
+        ? sounding.length * 6.5
+        : sounding.length * 4 - (openCount === 0 ? 6 : 0);
 
-    let score = stringWeight - span * 3.5;
+    let score = stringWeight - span * 4.0;
 
-    if (maxFret > 9) score -= (maxFret - 9) * 2.5;
-    if (maxFret > 12) score -= (maxFret - 12) * 4;
+    // Steeper high-fret fatigue penalties (frets 10+ and 12-15)
+    if (maxFret > 9) score -= (maxFret - 9) * 3.5;
+    if (maxFret > 12) score -= (maxFret - 12) * 6.5;
 
     if (presentPcs.has(spec.rootPc)) score += 8;
 
@@ -395,7 +428,7 @@ export class ChordEngine {
     for (let s = first + 1; s < last; s++) {
       if (frets[s] < 0) interiorMutes++;
     }
-    score -= interiorMutes * 2;
+    score -= interiorMutes * 2.5;
 
     const { conflictPenalty, hardConflict } = this.analyzeBarre(frets, sounding);
     if (hardConflict && !allowInversion) return null;
